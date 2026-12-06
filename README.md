@@ -50,7 +50,11 @@ Open the integration's **Configure** gear to access:
 - **Monitoring settings:** choose endpoints, records and alert thresholds. After enabling new endpoints, save, wait for a refresh and reopen Configure to select newly discovered records.
 - **Endpoint guide:** read descriptions of the available endpoints.
 
-Existing entity IDs are retained for records still available at the new address. A different factory can expose different identifiers.
+New installations use a stable server name, such as **Satisfactory** or **Satisfactory Creative**, in generated entity IDs. Address and port changes retain those IDs.
+
+For an existing installation, open **Configure > Server name and entity IDs** to rename generated IDs in place. For example, `binary_sensor.satisfactory_192_168_8_50_8080_api_connection` becomes `binary_sensor.satisfactory_api_connection`. Unique IDs and registry records are retained. The rename checks for conflicts before applying any changes and retains custom IDs outside the generated prefix.
+
+After renaming, update entity references in your YAML automations, scripts, templates, ESPHome configurations, and dashboards. Selected-player card configurations with explicit entity IDs need the same update. The bundled automatic player, stock, coupon, and circuit discovery supports both formats. Choose a distinct name for each server. A different factory can expose different record identifiers.
 
 ## Understanding the data
 
@@ -88,3 +92,20 @@ See the [repository file guide](docs/FILES.md), [release notes](docs/releases/) 
 ## Licence
 
 Original project code is licensed under the [MIT licence](LICENSE), copyright Gert Bezuidenhout. Third-party code, artwork and trademarks remain subject to their respective terms; this project does not imply their endorsement.
+
+## Configurable stock locations card
+
+Add **Satisfactory Stock Locations** from the card picker, then select the items and optionally a server in the visual editor. The card displays separate readings for World stock, Dimensional Depot, monitored containers, and selected players. Depot rows include capacity, fill percentage, and the low-stock indication when those entities exist. Sources are displayed individually because inventory scopes may overlap.
+
+Enable the world, depot, and container endpoints and select the relevant items and containers under integration monitoring settings first. Enable getPlayer and select players to include their inventories. Inventory stacks are summed per item and player. Offline players are labeled when FRM supplies their inventory. Unknown inventory is omitted. Container stock labels use the container name reported by FRM. This is an inventory location, without map coordinates. Existing preset artwork is retained. Other items use a package icon.
+
+```yaml
+type: custom:satisfactory-stock-card
+title: Exploration stock
+items:
+  - blue_power_slug
+  - mercer_sphere
+  - somersloop
+```
+
+The previous configuration with only `type` retains its ten preset items. The existing `entity_prefix` filter is supported, and `device_id` can restrict discovery to one server. Item class IDs are also accepted in `items`.

@@ -232,8 +232,10 @@ class SatisfactorySummaryCard extends HTMLElement {
   render() {
     if (!this.config || !this.currentHass) return;
     const coupon = this.localName === "satisfactory-coupons-card";
+    const defaultCoupon = Object.keys(this.currentHass.states).sort().find(id =>
+      /^sensor\.satisfactory(?:_.+)?_sink_coupons$/.test(id));
     const entity = this.currentHass.states[this.config.entity ||
-      (coupon ? "sensor.satisfactory_192_168_8_50_8080_sink_coupons" : "sensor.satisfactory_circuit_power")];
+      (coupon ? defaultCoupon : "sensor.satisfactory_circuit_power")];
     this.shadowRoot.innerHTML = `
       <style>
         ha-card { padding:16px; text-align:center; }
@@ -281,7 +283,7 @@ class SatisfactorySummaryCard extends HTMLElement {
     const registry = this.currentHass.entities;
     const device = registry?.[entity?.entity_id]?.device_id;
     for (const [id, state] of Object.entries(this.currentHass.states)) {
-      const match = /^(binary_sensor|sensor)\.satisfactory_.+_circuit_group_(\d+)_(fuse_tripped|circuit_load)$/.exec(id);
+      const match = /^(binary_sensor|sensor)\.satisfactory(?:_.+)?_circuit_group_(\d+)_(fuse_tripped|circuit_load)$/.exec(id);
       if (!match || (match[1] === "sensor") !== (match[3] === "circuit_load")) continue;
       if (device && registry?.[id]?.device_id !== device) continue;
       const group = `CIRCUIT GROUP ${match[2]}`;
@@ -453,96 +455,7 @@ const stockSections = {
   ]
 };
 
-class SatisfactoryStockCard extends HTMLElement {
-  static getStubConfig() { return {}; }
-
-  constructor() {
-    super();
-    this.attachShadow({ mode: "open" }).innerHTML = `
-      <style>
-        ha-card { padding:16px; }
-        h2 { margin:0 0 14px; font-size:1.15rem; }
-        h3 { margin:16px 0 8px; color:var(--secondary-text-color); font-size:.85rem; }
-        ul { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));
-          gap:8px; margin:0; padding:0; list-style:none; }
-        li { display:grid; grid-template-columns:36px minmax(0,1fr); align-items:center;
-          gap:9px; padding:8px; border:1px solid var(--divider-color); border-radius:8px; }
-        img { width:36px; height:36px; object-fit:contain; }
-        strong, span { display:block; overflow-wrap:anywhere; }
-        span { color:var(--secondary-text-color); font-size:.8rem; }
-        strong { font-variant-numeric:tabular-nums; }
-      </style>
-      <ha-card><h2>Satisfactory Stock Levels</h2><div></div></ha-card>`;
-    this.items = new Map();
-    const output = this.shadowRoot.querySelector("ha-card > div");
-    for (const [title, items] of Object.entries(stockSections)) {
-      const section = document.createElement("section");
-      const heading = document.createElement("h3");
-      heading.textContent = title;
-      const list = document.createElement("ul");
-      for (const [key, name, suffix] of items) {
-        const tile = document.createElement("li");
-        const icon = document.createElement("img");
-        const url = new URL(`./stock/${key}.${key === "drop-pod" ? "jpeg" : "webp"}`, import.meta.url);
-        url.search = new URL(import.meta.url).search;
-        icon.src = url.href;
-        icon.alt = "";
-        const text = document.createElement("div");
-        const label = document.createElement("span");
-        label.textContent = name;
-        const amount = document.createElement("strong");
-        amount.textContent = "—";
-        text.append(label, amount);
-        tile.append(icon, text);
-        list.append(tile);
-        this.items.set(suffix || `${key.replaceAll("-", "_")}_world_stock`, amount);
-      }
-      section.append(heading, list);
-      output.append(section);
-    }
-  }
-
-  setConfig(config) {
-    this.entityPrefix = config.entity_prefix;
-    this.update();
-  }
-
-  set hass(hass) {
-    this.currentHass = hass;
-    this.update();
-  }
-
-  update() {
-    if (!this.currentHass) return;
-    const { states, language } = this.currentHass;
-    let prefix = this.entityPrefix;
-    if (!prefix) {
-      const sensorIds = Object.keys(states).filter(id => id.startsWith("sensor.satisfactory_")).sort();
-      for (const id of sensorIds) {
-        const suffix = [...this.items.keys()].find(key => id.endsWith("_" + key));
-        if (suffix) {
-          prefix = id.slice(0, -suffix.length);
-          break;
-        }
-      }
-    }
-    for (const [suffix, amount] of this.items) {
-      const value = states[prefix + suffix]?.state;
-      const number = value?.trim() ? Number(value) : NaN;
-      amount.textContent = Number.isFinite(number)
-        ? number.toLocaleString(language) : "—";
-    }
-  }
-
-  getCardSize() { return 6; }
-}
-
-if (!customElements.get("satisfactory-stock-card")) {
-  customElements.define("satisfactory-stock-card", SatisfactoryStockCard);
-  (window.customCards ||= []).push({
-    type: "satisfactory-stock-card",
-    name: "Satisfactory Stock Levels",
-    description: "Track alien materials, drop pods, hard drives, and alien artifacts.",
-    preview: true,
-  });
-}
+const stockModuleUrl = new URL("./stock-card.js", import.meta.url);
+stockModuleUrl.search = new URL(import.meta.url).search;
+const { registerStockCard } = await import(stockModuleUrl.href);
+registerStockCard(stockSections);
