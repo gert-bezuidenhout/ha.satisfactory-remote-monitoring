@@ -3,17 +3,19 @@
     "step": {
       "user": {
         "title": "Connect to Ficsit Remote Monitoring",
-        "description": "Enter the LAN IP address or hostname of your Satisfactory server and the FRM HTTP port.",
+        "description": "Enter the LAN IP address or hostname of your Satisfactory server and the FRM HTTP port. Choose a distinct server name, such as Satisfactory or Satisfactory Creative.",
         "data": {
           "host": "Server address",
-          "port": "FRM HTTP port"
+          "port": "FRM HTTP port",
+          "server_name": "Server name"
         }
       }
     },
     "error": {
       "invalid_host": "Enter an IP address or hostname without a scheme or path.",
       "cannot_connect": "Could not read /getSessionInfo from this server.",
-      "already_configured": "This server is already configured."
+      "already_configured": "This server is already configured.",
+      "invalid_server": "Enter a valid address and a distinct, non-empty server name."
     },
     "abort": {
       "already_configured": "This server is already configured."
@@ -43,7 +45,8 @@
         "menu_options": {
           "settings": "Monitoring settings",
           "endpoint_guide": "Endpoint guide",
-          "connection": "Server connection"
+          "connection": "Server connection",
+          "naming": "Server name and entity IDs"
         }
       },
       "endpoint_guide": {
@@ -57,12 +60,20 @@
           "host": "Server address",
           "port": "FRM HTTP port"
         }
+      },
+      "naming": {
+        "title": "Server name and entity IDs",
+        "description": "Rename generated entity IDs in place, for example to binary_sensor.satisfactory_api_connection. Unique IDs are retained. Update entity references in YAML automations, scripts, templates, ESPHome, and dashboards after saving. Custom entity IDs outside the generated prefix are retained. Choose a distinct name for each server.",
+        "data": {
+          "server_name": "Server name"
+        }
       }
     },
     "error": {
       "invalid_host": "Enter an IP address or hostname without a scheme or path.",
       "cannot_connect": "Could not read /getSessionInfo from this server.",
-      "already_configured": "This server is already configured."
+      "already_configured": "This server is already configured.",
+      "name_conflict": "Enter a non-empty, distinct server name. A target entity ID may already be in use."
     }
   }
 }

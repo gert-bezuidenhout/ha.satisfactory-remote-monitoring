@@ -50,7 +50,11 @@ Open the integration's **Configure** gear to access:
 - **Monitoring settings:** choose endpoints, records and alert thresholds. After enabling new endpoints, save, wait for a refresh and reopen Configure to select newly discovered records.
 - **Endpoint guide:** read descriptions of the available endpoints.
 
-Existing entity IDs are retained for records still available at the new address. A different factory can expose different identifiers.
+New installations use a stable server name, such as **Satisfactory** or **Satisfactory Creative**, in generated entity IDs. Address and port changes retain those IDs.
+
+For an existing installation, open **Configure > Server name and entity IDs** to rename generated IDs in place. For example, `binary_sensor.satisfactory_192_168_8_50_8080_api_connection` becomes `binary_sensor.satisfactory_api_connection`. Unique IDs and registry records are retained. The rename checks for conflicts before applying any changes and retains custom IDs outside the generated prefix.
+
+After renaming, update entity references in your YAML automations, scripts, templates, ESPHome configurations, and dashboards. Selected-player card configurations with explicit entity IDs need the same update. The bundled automatic player, stock, coupon, and circuit discovery supports both formats. Choose a distinct name for each server. A different factory can expose different record identifiers.
 
 ## Understanding the data
 

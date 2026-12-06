@@ -5,12 +5,15 @@ from aiohttp import ClientError
 import voluptuous as vol
 
 from homeassistant import config_entries
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.util import slugify
 from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.helpers.selector import SelectSelector
 
 from .coordinator import DOMAIN, endpoint, fetch_session
 from .endpoints import ENDPOINT_DESCRIPTIONS, READ_ENDPOINTS
 from .factory import DEFAULT_ENDPOINTS, SELECTABLE
+from .naming import apply_server_name, server_name, rename_plan
 
 
 class FrmConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -32,8 +35,12 @@ class FrmConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 if not host or any(c.isspace() or c in "/?#@" for c in host):
                     raise ValueError("Invalid host")
                 url = endpoint(data)
+                name = server_name(user_input.get("server_name", "Satisfactory"))
+                if any(slugify(other.data.get("server_name", other.title)) == slugify(name)
+                       for other in self.hass.config_entries.async_entries(DOMAIN)):
+                    raise ValueError("Server name already used")
             except ValueError:
-                errors[CONF_HOST] = "invalid_host"
+                errors["base"] = "invalid_server"
             else:
                 await self.async_set_unique_id(str(url))
                 self._abort_if_unique_id_configured()
@@ -43,12 +50,13 @@ class FrmConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     errors["base"] = "cannot_connect"
                 else:
                     return self.async_create_entry(
-                        title=f"Satisfactory ({url.authority})", data=data
+                        title=name, data={**data, "server_name": name}
                     )
 
         return self.async_show_form(
             step_id="user",
             data_schema=vol.Schema({
+                vol.Required("server_name", default=(user_input or {}).get("server_name", "Satisfactory")): str,
                 vol.Required(CONF_HOST, default=(user_input or {}).get(CONF_HOST, "")): str,
                 vol.Required(CONF_PORT, default=(user_input or {}).get(CONF_PORT, 8080)):
                     vol.All(vol.Coerce(int), vol.Range(min=1, max=65535)),
@@ -61,7 +69,7 @@ class FrmOptionsFlow(config_entries.OptionsFlow):
 
     async def async_step_init(self, user_input=None):
         return self.async_show_menu(
-            step_id="init", menu_options=["settings", "connection", "endpoint_guide"]
+            step_id="init", menu_options=["settings", "connection", "naming", "endpoint_guide"]
         )
 
     async def async_step_connection(self, user_input=None):
@@ -91,6 +99,10 @@ class FrmOptionsFlow(config_entries.OptionsFlow):
                         self.hass.config_entries.async_update_entry(
                             entry, data=data, unique_id=unique_id
                         )
+                        if entry.state is not ConfigEntryState.LOADED:
+                            self.hass.async_create_task(
+                                self.hass.config_entries.async_reload(entry.entry_id)
+                            )
                         return self.async_create_entry(title="", data=dict(entry.options))
 
         return self.async_show_form(
@@ -99,6 +111,32 @@ class FrmOptionsFlow(config_entries.OptionsFlow):
                 vol.Required(CONF_HOST, default=values[CONF_HOST]): str,
                 vol.Required(CONF_PORT, default=values[CONF_PORT]):
                     vol.All(vol.Coerce(int), vol.Range(min=1, max=65535)),
+            }),
+            errors=errors,
+        )
+
+    async def async_step_naming(self, user_input=None):
+        """Choose a stable server name and migrate its generated entity IDs."""
+        errors = {}
+        if user_input is not None:
+            try:
+                name = server_name(user_input["server_name"])
+                rename_plan(self.hass, self.config_entry, name)
+            except ValueError:
+                errors["base"] = "name_conflict"
+            else:
+                apply_server_name(self.hass, self.config_entry, name)
+                if self.config_entry.state is not ConfigEntryState.LOADED:
+                    self.hass.async_create_task(
+                        self.hass.config_entries.async_reload(self.config_entry.entry_id)
+                    )
+                return self.async_create_entry(title="", data=dict(self.config_entry.options))
+        return self.async_show_form(
+            step_id="naming",
+            data_schema=vol.Schema({
+                vol.Required("server_name", default=(user_input or {}).get(
+                    "server_name", self.config_entry.data.get("server_name", "Satisfactory")
+                )): str,
             }),
             errors=errors,
         )

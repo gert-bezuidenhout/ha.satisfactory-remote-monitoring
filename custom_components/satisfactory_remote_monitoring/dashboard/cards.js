@@ -232,8 +232,10 @@ class SatisfactorySummaryCard extends HTMLElement {
   render() {
     if (!this.config || !this.currentHass) return;
     const coupon = this.localName === "satisfactory-coupons-card";
+    const defaultCoupon = Object.keys(this.currentHass.states).sort().find(id =>
+      /^sensor\.satisfactory(?:_.+)?_sink_coupons$/.test(id));
     const entity = this.currentHass.states[this.config.entity ||
-      (coupon ? "sensor.satisfactory_192_168_8_50_8080_sink_coupons" : "sensor.satisfactory_circuit_power")];
+      (coupon ? defaultCoupon : "sensor.satisfactory_circuit_power")];
     this.shadowRoot.innerHTML = `
       <style>
         ha-card { padding:16px; text-align:center; }
@@ -281,7 +283,7 @@ class SatisfactorySummaryCard extends HTMLElement {
     const registry = this.currentHass.entities;
     const device = registry?.[entity?.entity_id]?.device_id;
     for (const [id, state] of Object.entries(this.currentHass.states)) {
-      const match = /^(binary_sensor|sensor)\.satisfactory_.+_circuit_group_(\d+)_(fuse_tripped|circuit_load)$/.exec(id);
+      const match = /^(binary_sensor|sensor)\.satisfactory(?:_.+)?_circuit_group_(\d+)_(fuse_tripped|circuit_load)$/.exec(id);
       if (!match || (match[1] === "sensor") !== (match[3] === "circuit_load")) continue;
       if (device && registry?.[id]?.device_id !== device) continue;
       const group = `CIRCUIT GROUP ${match[2]}`;
