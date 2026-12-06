@@ -25,7 +25,7 @@ export function stockRecords(hass, config = {}) {
       }
       for (const item of inventory.values()) records.push({
         ...item, id: state.entity_id, slug: slug(item.name), source: "player",
-        server: device || state.entity_id.replace(/_health$/, ""),
+        server: device || attrs.friendly_name?.match(/^Satisfactory\s*\([^)]*\)/i)?.[0] || config.entity_prefix || "Satisfactory",
         location: "Player · " + (attrs.stock_player || "Unknown") +
           (attrs.stock_player_online === false ? " (offline)" : ""),
       });
@@ -41,7 +41,7 @@ export function stockRecords(hass, config = {}) {
     const name = source === "crash" ? "Drop Pods Reported" : attrs.stock_name || label;
     const itemSlug = slug(name);
     const key = attrs.stock_item || itemSlug;
-    const server = device || state.entity_id.slice(0, -suffix.length - itemSlug.length - 1);
+    const server = device || attrs.friendly_name?.match(/^Satisfactory\s*\([^)]*\)/i)?.[0] || config.entity_prefix || "Satisfactory";
     const location = attrs.stock_location || (source === "depot" ? "Dimensional Depot" : source === "world" ? "World stock" : "Crash sites");
     const base = state.entity_id.replace(/_stock$/, "");
     records.push({
@@ -61,6 +61,403 @@ export function stockRecords(hass, config = {}) {
   return records.sort((a, b) => a.name.localeCompare(b.name) || a.location.localeCompare(b.location));
 }
 
+const stockImages = {
+  "BP_EqDescZipLine_C": "BP_EqDescZipLine_C.webp",
+  "zipline": "BP_EqDescZipLine_C.webp",
+  "BP_EquipmentDescriptorCandyCane_C": "BP_EquipmentDescriptorCandyCane_C.webp",
+  "candy_cane_basher": "BP_EquipmentDescriptorCandyCane_C.webp",
+  "BP_EquipmentDescriptorGasmask_C": "BP_EquipmentDescriptorGasmask_C.webp",
+  "gas_mask": "BP_EquipmentDescriptorGasmask_C.webp",
+  "BP_EquipmentDescriptorHazmatSuit_C": "BP_EquipmentDescriptorHazmatSuit_C.webp",
+  "hazmat_suit": "BP_EquipmentDescriptorHazmatSuit_C.webp",
+  "BP_EquipmentDescriptorHoverPack_C": "BP_EquipmentDescriptorHoverPack_C.webp",
+  "hoverpack": "BP_EquipmentDescriptorHoverPack_C.webp",
+  "BP_EquipmentDescriptorJetPack_C": "BP_EquipmentDescriptorJetPack_C.webp",
+  "jetpack": "BP_EquipmentDescriptorJetPack_C.webp",
+  "BP_EquipmentDescriptorJumpingStilts_C": "BP_EquipmentDescriptorJumpingStilts_C.webp",
+  "blade_runners": "BP_EquipmentDescriptorJumpingStilts_C.webp",
+  "BP_EquipmentDescriptorNobeliskDetonator_C": "BP_EquipmentDescriptorNobeliskDetonator_C.webp",
+  "nobelisk_detonator": "BP_EquipmentDescriptorNobeliskDetonator_C.webp",
+  "BP_EquipmentDescriptorObjectScanner_C": "BP_EquipmentDescriptorObjectScanner_C.webp",
+  "object_scanner": "BP_EquipmentDescriptorObjectScanner_C.webp",
+  "BP_EquipmentDescriptorRifle_C": "BP_EquipmentDescriptorRifle_C.webp",
+  "rifle": "BP_EquipmentDescriptorRifle_C.webp",
+  "BP_EquipmentDescriptorShockShank_C": "BP_EquipmentDescriptorShockShank_C.webp",
+  "xeno_zapper": "BP_EquipmentDescriptorShockShank_C.webp",
+  "BP_EquipmentDescriptorStunSpear_C": "BP_EquipmentDescriptorStunSpear_C.webp",
+  "xeno_basher": "BP_EquipmentDescriptorStunSpear_C.webp",
+  "BP_ItemDescriptorPortableMiner_C": "BP_ItemDescriptorPortableMiner_C.webp",
+  "portable_miner": "BP_ItemDescriptorPortableMiner_C.webp",
+  "Desc_AlienDNACapsule_C": "Desc_AlienDNACapsule_C.webp",
+  "alien_dna_capsule": "Desc_AlienDNACapsule_C.webp",
+  "Desc_AlienPowerFuel_C": "Desc_AlienPowerFuel_C.webp",
+  "alien_power_matrix": "Desc_AlienPowerFuel_C.webp",
+  "Desc_AlienProtein_C": "Desc_AlienProtein_C.webp",
+  "alien_protein": "Desc_AlienProtein_C.webp",
+  "Desc_AluminaSolution_C": "Desc_AluminaSolution_C.webp",
+  "alumina_solution": "Desc_AluminaSolution_C.webp",
+  "Desc_AluminumCasing_C": "Desc_AluminumCasing_C.webp",
+  "aluminum_casing": "Desc_AluminumCasing_C.webp",
+  "Desc_AluminumIngot_C": "Desc_AluminumIngot_C.webp",
+  "aluminum_ingot": "Desc_AluminumIngot_C.webp",
+  "Desc_AluminumPlate_C": "Desc_AluminumPlate_C.webp",
+  "alclad_aluminum_sheet": "Desc_AluminumPlate_C.webp",
+  "Desc_AluminumPlateReinforced_C": "Desc_AluminumPlateReinforced_C.webp",
+  "heat_sink": "Desc_AluminumPlateReinforced_C.webp",
+  "Desc_AluminumScrap_C": "Desc_AluminumScrap_C.webp",
+  "aluminum_scrap": "Desc_AluminumScrap_C.webp",
+  "Desc_Battery_C": "Desc_Battery_C.webp",
+  "battery": "Desc_Battery_C.webp",
+  "Desc_Berry_C": "Desc_Berry_C.webp",
+  "paleberry": "Desc_Berry_C.webp",
+  "Desc_Biofuel_C": "Desc_Biofuel_C.webp",
+  "solid_biofuel": "Desc_Biofuel_C.webp",
+  "Desc_Cable_C": "Desc_Cable_C.webp",
+  "cable": "Desc_Cable_C.webp",
+  "Desc_CandyCane_C": "Desc_CandyCane_C.webp",
+  "candy_cane": "Desc_CandyCane_C.webp",
+  "Desc_CartridgeChaos_C": "Desc_CartridgeChaos_C.webp",
+  "turbo_rifle_ammo": "Desc_CartridgeChaos_C.webp",
+  "Desc_CartridgeSmartProjectile_C": "Desc_CartridgeSmartProjectile_C.webp",
+  "homing_rifle_ammo": "Desc_CartridgeSmartProjectile_C.webp",
+  "Desc_CartridgeStandard_C": "Desc_CartridgeStandard_C.webp",
+  "rifle_ammo": "Desc_CartridgeStandard_C.webp",
+  "Desc_Cement_C": "Desc_Cement_C.webp",
+  "concrete": "Desc_Cement_C.webp",
+  "Desc_Chainsaw_C": "Desc_Chainsaw_C.webp",
+  "chainsaw": "Desc_Chainsaw_C.webp",
+  "Desc_CircuitBoard_C": "Desc_CircuitBoard_C.webp",
+  "circuit_board": "Desc_CircuitBoard_C.webp",
+  "Desc_CircuitBoardHighSpeed_C": "Desc_CircuitBoardHighSpeed_C.webp",
+  "ai_limiter": "Desc_CircuitBoardHighSpeed_C.webp",
+  "Desc_Coal_C": "Desc_Coal_C.webp",
+  "coal": "Desc_Coal_C.webp",
+  "Desc_CompactedCoal_C": "Desc_CompactedCoal_C.webp",
+  "compacted_coal": "Desc_CompactedCoal_C.webp",
+  "Desc_Computer_C": "Desc_Computer_C.webp",
+  "computer": "Desc_Computer_C.webp",
+  "Desc_ComputerSuper_C": "Desc_ComputerSuper_C.webp",
+  "supercomputer": "Desc_ComputerSuper_C.webp",
+  "Desc_CoolingSystem_C": "Desc_CoolingSystem_C.webp",
+  "cooling_system": "Desc_CoolingSystem_C.webp",
+  "Desc_CopperDust_C": "Desc_CopperDust_C.webp",
+  "copper_powder": "Desc_CopperDust_C.webp",
+  "Desc_CopperIngot_C": "Desc_CopperIngot_C.webp",
+  "copper_ingot": "Desc_CopperIngot_C.webp",
+  "Desc_CopperSheet_C": "Desc_CopperSheet_C.webp",
+  "copper_sheet": "Desc_CopperSheet_C.webp",
+  "Desc_Crystal_C": "Desc_Crystal_C.webp",
+  "blue_power_slug": "Desc_Crystal_C.webp",
+  "Desc_Crystal_mk2_C": "Desc_Crystal_mk2_C.webp",
+  "yellow_power_slug": "Desc_Crystal_mk2_C.webp",
+  "Desc_Crystal_mk3_C": "Desc_Crystal_mk3_C.webp",
+  "purple_power_slug": "Desc_Crystal_mk3_C.webp",
+  "Desc_CrystalOscillator_C": "Desc_CrystalOscillator_C.webp",
+  "crystal_oscillator": "Desc_CrystalOscillator_C.webp",
+  "Desc_CrystalShard_C": "Desc_CrystalShard_C.webp",
+  "power_shard": "Desc_CrystalShard_C.webp",
+  "Desc_DarkEnergy_C": "Desc_DarkEnergy_C.webp",
+  "dark_matter_residue": "Desc_DarkEnergy_C.webp",
+  "Desc_DarkMatter_C": "Desc_DarkMatter_C.webp",
+  "dark_matter_crystal": "Desc_DarkMatter_C.webp",
+  "Desc_Diamond_C": "Desc_Diamond_C.webp",
+  "diamonds": "Desc_Diamond_C.webp",
+  "Desc_DissolvedSilica_C": "Desc_DissolvedSilica_C.webp",
+  "dissolved_silica": "Desc_DissolvedSilica_C.webp",
+  "Desc_ElectromagneticControlRod_C": "Desc_ElectromagneticControlRod_C.webp",
+  "electromagnetic_control_rod": "Desc_ElectromagneticControlRod_C.webp",
+  "Desc_Fabric_C": "Desc_Fabric_C.webp",
+  "fabric": "Desc_Fabric_C.webp",
+  "Desc_FicsiteIngot_C": "Desc_FicsiteIngot_C.webp",
+  "ficsite_ingot": "Desc_FicsiteIngot_C.webp",
+  "Desc_FicsiteMesh_C": "Desc_FicsiteMesh_C.webp",
+  "ficsite_trigon": "Desc_FicsiteMesh_C.webp",
+  "Desc_Ficsonium_C": "Desc_Ficsonium_C.webp",
+  "ficsonium": "Desc_Ficsonium_C.webp",
+  "Desc_FicsoniumFuelRod_C": "Desc_FicsoniumFuelRod_C.webp",
+  "ficsonium_fuel_rod": "Desc_FicsoniumFuelRod_C.webp",
+  "Desc_Filter_C": "Desc_Filter_C.webp",
+  "gas_filter": "Desc_Filter_C.webp",
+  "Desc_Fireworks_Projectile_01_C": "Desc_Fireworks_Projectile_01_C.webp",
+  "sweet_fireworks": "Desc_Fireworks_Projectile_01_C.webp",
+  "Desc_Fireworks_Projectile_02_C": "Desc_Fireworks_Projectile_02_C.webp",
+  "fancy_fireworks": "Desc_Fireworks_Projectile_02_C.webp",
+  "Desc_Fireworks_Projectile_03_C": "Desc_Fireworks_Projectile_03_C.webp",
+  "sparkly_fireworks": "Desc_Fireworks_Projectile_03_C.webp",
+  "Desc_FluidCanister_C": "Desc_FluidCanister_C.webp",
+  "empty_canister": "Desc_FluidCanister_C.webp",
+  "Desc_Fuel_C": "Desc_Fuel_C.webp",
+  "packaged_fuel": "Desc_Fuel_C.webp",
+  "Desc_GasTank_C": "Desc_GasTank_C.webp",
+  "empty_fluid_tank": "Desc_GasTank_C.webp",
+  "Desc_GenericBiomass_C": "Desc_GenericBiomass_C.webp",
+  "biomass": "Desc_GenericBiomass_C.webp",
+  "Desc_Gift_C": "Desc_Gift_C.webp",
+  "ficsmas_gift": "Desc_Gift_C.webp",
+  "Desc_GoldIngot_C": "Desc_GoldIngot_C.webp",
+  "caterium_ingot": "Desc_GoldIngot_C.webp",
+  "Desc_GolfCart_C": "Desc_GolfCart_C.webp",
+  "factory_cartt": "Desc_GolfCart_C.webp",
+  "Desc_GolfCartGold_C": "Desc_GolfCartGold_C.webp",
+  "golden_factory_cartt": "Desc_GolfCartGold_C.webp",
+  "Desc_Gunpowder_C": "Desc_Gunpowder_C.webp",
+  "black_powder": "Desc_Gunpowder_C.webp",
+  "Desc_GunpowderMK2_C": "Desc_GunpowderMK2_C.webp",
+  "smokeless_powder": "Desc_GunpowderMK2_C.webp",
+  "Desc_HardDrive_C": "Desc_HardDrive_C.webp",
+  "hard_drive": "Desc_HardDrive_C.webp",
+  "Desc_HatcherParts_C": "Desc_HatcherParts_C.webp",
+  "hatcher_remains": "Desc_HatcherParts_C.webp",
+  "Desc_HazmatFilter_C": "Desc_HazmatFilter_C.webp",
+  "iodine_infused_filter": "Desc_HazmatFilter_C.webp",
+  "Desc_HeavyOilResidue_C": "Desc_HeavyOilResidue_C.webp",
+  "heavy_oil_residue": "Desc_HeavyOilResidue_C.webp",
+  "Desc_HighSpeedConnector_C": "Desc_HighSpeedConnector_C.webp",
+  "high_speed_connector": "Desc_HighSpeedConnector_C.webp",
+  "Desc_HighSpeedWire_C": "Desc_HighSpeedWire_C.webp",
+  "quickwire": "Desc_HighSpeedWire_C.webp",
+  "Desc_HogParts_C": "Desc_HogParts_C.webp",
+  "hog_remains": "Desc_HogParts_C.webp",
+  "Desc_IonizedFuel_C": "Desc_IonizedFuel_C.webp",
+  "ionized_fuel": "Desc_IonizedFuel_C.webp",
+  "Desc_IronIngot_C": "Desc_IronIngot_C.webp",
+  "iron_ingot": "Desc_IronIngot_C.webp",
+  "Desc_IronPlate_C": "Desc_IronPlate_C.webp",
+  "iron_plate": "Desc_IronPlate_C.webp",
+  "Desc_IronPlateReinforced_C": "Desc_IronPlateReinforced_C.webp",
+  "reinforced_iron_plate": "Desc_IronPlateReinforced_C.webp",
+  "Desc_IronRod_C": "Desc_IronRod_C.webp",
+  "iron_rod": "Desc_IronRod_C.webp",
+  "Desc_IronScrew_C": "Desc_IronScrew_C.webp",
+  "screws": "Desc_IronScrew_C.webp",
+  "Desc_Leaves_C": "Desc_Leaves_C.webp",
+  "leaves": "Desc_Leaves_C.webp",
+  "Desc_LiquidBiofuel_C": "Desc_LiquidBiofuel_C.webp",
+  "liquid_biofuel": "Desc_LiquidBiofuel_C.webp",
+  "Desc_LiquidFuel_C": "Desc_LiquidFuel_C.webp",
+  "fuel": "Desc_LiquidFuel_C.webp",
+  "Desc_LiquidOil_C": "Desc_LiquidOil_C.webp",
+  "crude_oil": "Desc_LiquidOil_C.webp",
+  "Desc_LiquidTurboFuel_C": "Desc_LiquidTurboFuel_C.webp",
+  "turbofuel": "Desc_LiquidTurboFuel_C.webp",
+  "Desc_Medkit_C": "Desc_Medkit_C.webp",
+  "medicinal_inhaler": "Desc_Medkit_C.webp",
+  "Desc_ModularFrame_C": "Desc_ModularFrame_C.webp",
+  "modular_frame": "Desc_ModularFrame_C.webp",
+  "Desc_ModularFrameFused_C": "Desc_ModularFrameFused_C.webp",
+  "fused_modular_frame": "Desc_ModularFrameFused_C.webp",
+  "Desc_ModularFrameHeavy_C": "Desc_ModularFrameHeavy_C.webp",
+  "heavy_modular_frame": "Desc_ModularFrameHeavy_C.webp",
+  "Desc_ModularFrameLightweight_C": "Desc_ModularFrameLightweight_C.webp",
+  "radio_control_unit": "Desc_ModularFrameLightweight_C.webp",
+  "Desc_Motor_C": "Desc_Motor_C.webp",
+  "motor": "Desc_Motor_C.webp",
+  "Desc_MotorLightweight_C": "Desc_MotorLightweight_C.webp",
+  "turbo_motor": "Desc_MotorLightweight_C.webp",
+  "Desc_Mycelia_C": "Desc_Mycelia_C.webp",
+  "mycelia": "Desc_Mycelia_C.webp",
+  "Desc_NitricAcid_C": "Desc_NitricAcid_C.webp",
+  "nitric_acid": "Desc_NitricAcid_C.webp",
+  "Desc_NitrogenGas_C": "Desc_NitrogenGas_C.webp",
+  "nitrogen_gas": "Desc_NitrogenGas_C.webp",
+  "Desc_NobeliskCluster_C": "Desc_NobeliskCluster_C.webp",
+  "cluster_nobelisk": "Desc_NobeliskCluster_C.webp",
+  "Desc_NobeliskExplosive_C": "Desc_NobeliskExplosive_C.webp",
+  "nobelisk": "Desc_NobeliskExplosive_C.webp",
+  "Desc_NobeliskGas_C": "Desc_NobeliskGas_C.webp",
+  "gas_nobelisk": "Desc_NobeliskGas_C.webp",
+  "Desc_NobeliskNuke_C": "Desc_NobeliskNuke_C.webp",
+  "nuke_nobelisk": "Desc_NobeliskNuke_C.webp",
+  "Desc_NobeliskShockwave_C": "Desc_NobeliskShockwave_C.webp",
+  "pulse_nobelisk": "Desc_NobeliskShockwave_C.webp",
+  "Desc_NonFissibleUranium_C": "Desc_NonFissibleUranium_C.webp",
+  "non_fissile_uranium": "Desc_NonFissibleUranium_C.webp",
+  "Desc_NuclearFuelRod_C": "Desc_NuclearFuelRod_C.webp",
+  "uranium_fuel_rod": "Desc_NuclearFuelRod_C.webp",
+  "Desc_NuclearWaste_C": "Desc_NuclearWaste_C.webp",
+  "uranium_waste": "Desc_NuclearWaste_C.webp",
+  "Desc_Nut_C": "Desc_Nut_C.webp",
+  "beryl_nut": "Desc_Nut_C.webp",
+  "Desc_OreBauxite_C": "Desc_OreBauxite_C.webp",
+  "bauxite": "Desc_OreBauxite_C.webp",
+  "Desc_OreCopper_C": "Desc_OreCopper_C.webp",
+  "copper_ore": "Desc_OreCopper_C.webp",
+  "Desc_OreGold_C": "Desc_OreGold_C.webp",
+  "caterium_ore": "Desc_OreGold_C.webp",
+  "Desc_OreIron_C": "Desc_OreIron_C.webp",
+  "iron_ore": "Desc_OreIron_C.webp",
+  "Desc_OreUranium_C": "Desc_OreUranium_C.webp",
+  "uranium": "Desc_OreUranium_C.webp",
+  "Desc_PackagedAlumina_C": "Desc_PackagedAlumina_C.webp",
+  "packaged_alumina_solution": "Desc_PackagedAlumina_C.webp",
+  "Desc_PackagedBiofuel_C": "Desc_PackagedBiofuel_C.webp",
+  "packaged_liquid_biofuel": "Desc_PackagedBiofuel_C.webp",
+  "Desc_PackagedIonizedFuel_C": "Desc_PackagedIonizedFuel_C.webp",
+  "packaged_ionized_fuel": "Desc_PackagedIonizedFuel_C.webp",
+  "Desc_PackagedNitricAcid_C": "Desc_PackagedNitricAcid_C.webp",
+  "packaged_nitric_acid": "Desc_PackagedNitricAcid_C.webp",
+  "Desc_PackagedNitrogenGas_C": "Desc_PackagedNitrogenGas_C.webp",
+  "packaged_nitrogen_gas": "Desc_PackagedNitrogenGas_C.webp",
+  "Desc_PackagedOil_C": "Desc_PackagedOil_C.webp",
+  "packaged_oil": "Desc_PackagedOil_C.webp",
+  "Desc_PackagedOilResidue_C": "Desc_PackagedOilResidue_C.webp",
+  "packaged_heavy_oil_residue": "Desc_PackagedOilResidue_C.webp",
+  "Desc_PackagedRocketFuel_C": "Desc_PackagedRocketFuel_C.webp",
+  "packaged_rocket_fuel": "Desc_PackagedRocketFuel_C.webp",
+  "Desc_PackagedSulfuricAcid_C": "Desc_PackagedSulfuricAcid_C.webp",
+  "packaged_sulfuric_acid": "Desc_PackagedSulfuricAcid_C.webp",
+  "Desc_PackagedWater_C": "Desc_PackagedWater_C.webp",
+  "packaged_water": "Desc_PackagedWater_C.webp",
+  "Desc_Parachute_C": "Desc_Parachute_C.webp",
+  "parachute": "Desc_Parachute_C.webp",
+  "Desc_PetroleumCoke_C": "Desc_PetroleumCoke_C.webp",
+  "petroleum_coke": "Desc_PetroleumCoke_C.webp",
+  "Desc_Plastic_C": "Desc_Plastic_C.webp",
+  "plastic": "Desc_Plastic_C.webp",
+  "Desc_PlutoniumCell_C": "Desc_PlutoniumCell_C.webp",
+  "encased_plutonium_cell": "Desc_PlutoniumCell_C.webp",
+  "Desc_PlutoniumFuelRod_C": "Desc_PlutoniumFuelRod_C.webp",
+  "plutonium_fuel_rod": "Desc_PlutoniumFuelRod_C.webp",
+  "Desc_PlutoniumPellet_C": "Desc_PlutoniumPellet_C.webp",
+  "plutonium_pellet": "Desc_PlutoniumPellet_C.webp",
+  "Desc_PlutoniumWaste_C": "Desc_PlutoniumWaste_C.webp",
+  "plutonium_waste": "Desc_PlutoniumWaste_C.webp",
+  "Desc_PolymerResin_C": "Desc_PolymerResin_C.webp",
+  "polymer_resin": "Desc_PolymerResin_C.webp",
+  "Desc_PressureConversionCube_C": "Desc_PressureConversionCube_C.webp",
+  "pressure_conversion_cube": "Desc_PressureConversionCube_C.webp",
+  "Desc_QuantumEnergy_C": "Desc_QuantumEnergy_C.webp",
+  "excited_photonic_matter": "Desc_QuantumEnergy_C.webp",
+  "Desc_QuantumOscillator_C": "Desc_QuantumOscillator_C.webp",
+  "superposition_oscillator": "Desc_QuantumOscillator_C.webp",
+  "Desc_QuartzCrystal_C": "Desc_QuartzCrystal_C.webp",
+  "quartz_crystal": "Desc_QuartzCrystal_C.webp",
+  "Desc_RawQuartz_C": "Desc_RawQuartz_C.webp",
+  "raw_quartz": "Desc_RawQuartz_C.webp",
+  "Desc_Rebar_Explosive_C": "Desc_Rebar_Explosive_C.webp",
+  "explosive_rebar": "Desc_Rebar_Explosive_C.webp",
+  "Desc_Rebar_Spreadshot_C": "Desc_Rebar_Spreadshot_C.webp",
+  "shatter_rebar": "Desc_Rebar_Spreadshot_C.webp",
+  "Desc_Rebar_Stunshot_C": "Desc_Rebar_Stunshot_C.webp",
+  "stun_rebar": "Desc_Rebar_Stunshot_C.webp",
+  "Desc_RebarGunProjectile_C": "Desc_RebarGunProjectile_C.webp",
+  "rebar_gun": "Desc_RebarGunProjectile_C.webp",
+  "Desc_ResourceSinkCoupon_C": "Desc_ResourceSinkCoupon_C.webp",
+  "ficsit_coupon": "Desc_ResourceSinkCoupon_C.webp",
+  "Desc_RocketFuel_C": "Desc_RocketFuel_C.webp",
+  "rocket_fuel": "Desc_RocketFuel_C.webp",
+  "Desc_Rotor_C": "Desc_Rotor_C.webp",
+  "rotor": "Desc_Rotor_C.webp",
+  "Desc_Rubber_C": "Desc_Rubber_C.webp",
+  "rubber": "Desc_Rubber_C.webp",
+  "Desc_SAM_C": "Desc_SAM_C.webp",
+  "sam": "Desc_SAM_C.webp",
+  "Desc_SAMFluctuator_C": "Desc_SAMFluctuator_C.webp",
+  "sam_fluctuator": "Desc_SAMFluctuator_C.webp",
+  "Desc_SAMIngot_C": "Desc_SAMIngot_C.webp",
+  "reanimated_sam": "Desc_SAMIngot_C.webp",
+  "Desc_Shroom_C": "Desc_Shroom_C.webp",
+  "bacon_agaric": "Desc_Shroom_C.webp",
+  "Desc_Silica_C": "Desc_Silica_C.webp",
+  "silica": "Desc_Silica_C.webp",
+  "Desc_SingularityCell_C": "Desc_SingularityCell_C.webp",
+  "singularity_cell": "Desc_SingularityCell_C.webp",
+  "Desc_Snow_C": "Desc_Snow_C.webp",
+  "ficsmas_actual_snow": "Desc_Snow_C.webp",
+  "Desc_SnowballProjectile_C": "Desc_SnowballProjectile_C.webp",
+  "snowball": "Desc_SnowballProjectile_C.webp",
+  "Desc_SpaceElevatorPart_1_C": "Desc_SpaceElevatorPart_1_C.webp",
+  "smart_plating": "Desc_SpaceElevatorPart_1_C.webp",
+  "Desc_SpaceElevatorPart_10_C": "Desc_SpaceElevatorPart_10_C.webp",
+  "biochemical_sculptor": "Desc_SpaceElevatorPart_10_C.webp",
+  "Desc_SpaceElevatorPart_11_C": "Desc_SpaceElevatorPart_11_C.webp",
+  "ballistic_warp_drive": "Desc_SpaceElevatorPart_11_C.webp",
+  "Desc_SpaceElevatorPart_12_C": "Desc_SpaceElevatorPart_12_C.webp",
+  "ai_expansion_server": "Desc_SpaceElevatorPart_12_C.webp",
+  "Desc_SpaceElevatorPart_2_C": "Desc_SpaceElevatorPart_2_C.webp",
+  "versatile_framework": "Desc_SpaceElevatorPart_2_C.webp",
+  "Desc_SpaceElevatorPart_3_C": "Desc_SpaceElevatorPart_3_C.webp",
+  "automated_wiring": "Desc_SpaceElevatorPart_3_C.webp",
+  "Desc_SpaceElevatorPart_4_C": "Desc_SpaceElevatorPart_4_C.webp",
+  "modular_engine": "Desc_SpaceElevatorPart_4_C.webp",
+  "Desc_SpaceElevatorPart_5_C": "Desc_SpaceElevatorPart_5_C.webp",
+  "adaptive_control_unit": "Desc_SpaceElevatorPart_5_C.webp",
+  "Desc_SpaceElevatorPart_6_C": "Desc_SpaceElevatorPart_6_C.webp",
+  "magnetic_field_generator": "Desc_SpaceElevatorPart_6_C.webp",
+  "Desc_SpaceElevatorPart_7_C": "Desc_SpaceElevatorPart_7_C.webp",
+  "assembly_director_system": "Desc_SpaceElevatorPart_7_C.webp",
+  "Desc_SpaceElevatorPart_8_C": "Desc_SpaceElevatorPart_8_C.webp",
+  "thermal_propulsion_rocket": "Desc_SpaceElevatorPart_8_C.webp",
+  "Desc_SpaceElevatorPart_9_C": "Desc_SpaceElevatorPart_9_C.webp",
+  "nuclear_pasta": "Desc_SpaceElevatorPart_9_C.webp",
+  "Desc_SpikedRebar_C": "Desc_SpikedRebar_C.webp",
+  "iron_rebar": "Desc_SpikedRebar_C.webp",
+  "Desc_SpitterParts_C": "Desc_SpitterParts_C.webp",
+  "spitter_remains": "Desc_SpitterParts_C.webp",
+  "Desc_Stator_C": "Desc_Stator_C.webp",
+  "stator": "Desc_Stator_C.webp",
+  "Desc_SteelIngot_C": "Desc_SteelIngot_C.webp",
+  "steel_ingot": "Desc_SteelIngot_C.webp",
+  "Desc_SteelPipe_C": "Desc_SteelPipe_C.webp",
+  "steel_pipe": "Desc_SteelPipe_C.webp",
+  "Desc_SteelPlate_C": "Desc_SteelPlate_C.webp",
+  "steel_beam": "Desc_SteelPlate_C.webp",
+  "Desc_SteelPlateReinforced_C": "Desc_SteelPlateReinforced_C.webp",
+  "encased_industrial_beam": "Desc_SteelPlateReinforced_C.webp",
+  "Desc_StingerParts_C": "Desc_StingerParts_C.webp",
+  "stinger_remains": "Desc_StingerParts_C.webp",
+  "Desc_Stone_C": "Desc_Stone_C.webp",
+  "limestone": "Desc_Stone_C.webp",
+  "Desc_Sulfur_C": "Desc_Sulfur_C.webp",
+  "sulfur": "Desc_Sulfur_C.webp",
+  "Desc_SulfuricAcid_C": "Desc_SulfuricAcid_C.webp",
+  "sulfuric_acid": "Desc_SulfuricAcid_C.webp",
+  "Desc_TemporalProcessor_C": "Desc_TemporalProcessor_C.webp",
+  "neural_quantum_processor": "Desc_TemporalProcessor_C.webp",
+  "Desc_TimeCrystal_C": "Desc_TimeCrystal_C.webp",
+  "time_crystal": "Desc_TimeCrystal_C.webp",
+  "Desc_TurboFuel_C": "Desc_TurboFuel_C.webp",
+  "packaged_turbofuel": "Desc_TurboFuel_C.webp",
+  "Desc_UraniumCell_C": "Desc_UraniumCell_C.webp",
+  "encased_uranium_cell": "Desc_UraniumCell_C.webp",
+  "Desc_WAT1_C": "Desc_WAT1_C.webp",
+  "somersloop": "Desc_WAT1_C.webp",
+  "Desc_WAT2_C": "Desc_WAT2_C.webp",
+  "mercer_sphere": "Desc_WAT2_C.webp",
+  "Desc_Water_C": "Desc_Water_C.webp",
+  "water": "Desc_Water_C.webp",
+  "Desc_Wire_C": "Desc_Wire_C.webp",
+  "wire": "Desc_Wire_C.webp",
+  "Desc_Wood_C": "Desc_Wood_C.webp",
+  "wood": "Desc_Wood_C.webp",
+  "Desc_XmasBall1_C": "Desc_XmasBall1_C.webp",
+  "red_ficsmas_ornament": "Desc_XmasBall1_C.webp",
+  "Desc_XmasBall2_C": "Desc_XmasBall2_C.webp",
+  "blue_ficsmas_ornament": "Desc_XmasBall2_C.webp",
+  "Desc_XmasBall3_C": "Desc_XmasBall3_C.webp",
+  "copper_ficsmas_ornament": "Desc_XmasBall3_C.webp",
+  "Desc_XmasBall4_C": "Desc_XmasBall4_C.webp",
+  "iron_ficsmas_ornament": "Desc_XmasBall4_C.webp",
+  "Desc_XmasBallCluster_C": "Desc_XmasBallCluster_C.webp",
+  "ficsmas_ornament_bundle": "Desc_XmasBallCluster_C.webp",
+  "Desc_XmasBow_C": "Desc_XmasBow_C.webp",
+  "ficsmas_bow": "Desc_XmasBow_C.webp",
+  "Desc_XmasBranch_C": "Desc_XmasBranch_C.webp",
+  "ficsmas_tree_branch": "Desc_XmasBranch_C.webp",
+  "Desc_XmasDataCartridge1_C": "Desc_XmasDataCartridge1_C.webp",
+  "ficsmas_data_cartridge_day_1": "Desc_XmasDataCartridge1_C.webp",
+  "Desc_XmasDataCartridge2_C": "Desc_XmasDataCartridge2_C.webp",
+  "ficsmas_data_cartridge_day_4": "Desc_XmasDataCartridge2_C.webp",
+  "Desc_XmasDataCartridge3_C": "Desc_XmasDataCartridge3_C.webp",
+  "ficsmas_data_cartridge_day_8": "Desc_XmasDataCartridge3_C.webp",
+  "Desc_XmasDataCartridge4_C": "Desc_XmasDataCartridge4_C.webp",
+  "ficsmas_data_cartridge_day_14": "Desc_XmasDataCartridge4_C.webp",
+  "Desc_XmasStar_C": "Desc_XmasStar_C.webp",
+  "ficsmas_wonder_star": "Desc_XmasStar_C.webp",
+  "Desc_XmasWreath_C": "Desc_XmasWreath_C.webp",
+  "ficsmas_wreath": "Desc_XmasWreath_C.webp"
+};
+
 export function registerStockCard(sections) {
   const presets = Object.values(sections).flat().map(([key, name, suffix]) =>
     ({ key: slug(name), name, image: key, suffix }));
@@ -75,7 +472,7 @@ export function registerStockCard(sections) {
       this.render();
     }
     set hass(hass) { this.currentHass = hass; this.render(); }
-    getCardSize() { return Math.max(2, (this.config?.items?.length || 10) * 0.6); }
+    getCardSize() { return Math.max(2, (this.config?.items?.length || 10) * 0.35); }
     render() {
       if (!this.currentHass || !this.config) return;
       const hass = this.currentHass;
@@ -83,50 +480,79 @@ export function registerStockCard(sections) {
       const selected = this.config.items || presets.map(item => item.key);
       const root = this.shadowRoot;
       root.innerHTML = `<style>
-        ha-card{padding:16px}h2{font-size:1.15rem;margin:0 0 14px}
-        section{border-top:1px solid var(--divider-color);padding:12px 0}
-        header{display:flex;align-items:center;gap:10px;font-weight:600}
-        img,ha-icon{width:36px;height:36px;object-fit:contain;--mdc-icon-size:30px}
-        .row{display:flex;justify-content:space-between;gap:12px;margin:8px 0 0 46px}
-        .location{color:var(--secondary-text-color)}.value{text-align:right;font-variant-numeric:tabular-nums}
-        .low{color:var(--warning-color,#ffb74d)}small{display:block;color:var(--secondary-text-color)}
+        ha-card{display:block;padding:12px}
+        h2{font-size:1rem;margin:0 0 8px}
+        h3{font-size:.8rem;margin:10px 0 4px;color:var(--secondary-text-color);overflow-wrap:anywhere}
+        .item{display:grid;grid-template-columns:minmax(112px,.85fr) minmax(0,1.3fr);
+          gap:10px;align-items:center;padding:6px 0;border-top:1px solid var(--divider-color)}
+        header{display:flex;align-items:center;gap:7px;min-width:0;font-size:.8rem;font-weight:600}
+        header span{overflow-wrap:anywhere}
+        img,ha-icon{width:26px;height:26px;flex:0 0 26px;object-fit:contain;--mdc-icon-size:24px}
+        .rows{min-width:0;display:grid;gap:3px}
+        .row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;font-size:.75rem;line-height:1.35}
+        .location{color:var(--secondary-text-color);overflow-wrap:anywhere}
+        .value{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+        .low{color:var(--warning-color,#ffb74d)}
+        .empty{color:var(--secondary-text-color);font-size:.75rem}
+        @media(max-width:340px){.item{grid-template-columns:minmax(90px,.7fr) minmax(0,1.3fr);gap:6px}.row{gap:4px}}
       </style><ha-card><h2></h2><div></div></ha-card>`;
       root.querySelector("h2").textContent = this.config.title || "Satisfactory Stock Levels";
       const body = root.querySelector("ha-card > div");
-      for (const selection of selected) {
-        const rows = records.filter(row => row.key === selection || row.slug === slug(selection));
-        const preset = presets.find(item => item.key === slug(selection) || item.name === selection);
-        const section = document.createElement("section");
-        const header = document.createElement("header");
-        if (preset) {
-          const icon = document.createElement("img");
-          const url = new URL(`./stock/${preset.image}.${preset.image === "drop-pod" ? "jpeg" : "webp"}`, import.meta.url);
-          url.search = new URL(import.meta.url).search;
-          icon.src = url.href; icon.alt = "";
-          header.append(icon);
-        } else {
-          const icon = document.createElement("ha-icon"); icon.setAttribute("icon", "mdi:package-variant");
-          header.append(icon);
+      const groups = new Map();
+      for (const row of records) {
+        if (!selected.some(item => row.key === item || row.slug === slug(item))) continue;
+        if (!groups.has(row.server)) groups.set(row.server, []);
+        groups.get(row.server).push(row);
+      }
+      if (!groups.size) groups.set(this.config.device_id || "", []);
+      for (const [server, readings] of groups) {
+        const device = hass.devices?.[server];
+        const heading = document.createElement("h3");
+        heading.textContent = device?.name_by_user || device?.name || server || "Satisfactory";
+        body.append(heading);
+        for (const selection of selected) {
+          const rows = readings.filter(row => row.key === selection || row.slug === slug(selection));
+          const preset = presets.find(item => item.key === slug(selection) || item.name === selection);
+          const article = document.createElement("article");
+          article.className = "item";
+          const header = document.createElement("header");
+          const image = stockImages[rows[0]?.key] || stockImages[rows[0]?.slug] || stockImages[slug(selection)];
+          if (image || preset) {
+            const icon = document.createElement("img");
+            const path = image ? "./stock/items/" + image
+              : `./stock/${preset.image}.${preset.image === "drop-pod" ? "jpeg" : "webp"}`;
+            const url = new URL(path, import.meta.url);
+            url.search = new URL(import.meta.url).search;
+            icon.src = url.href; icon.alt = ""; icon.loading = "lazy";
+            header.append(icon);
+          } else {
+            const icon = document.createElement("ha-icon");
+            icon.setAttribute("icon", "mdi:package-variant");
+            header.append(icon);
+          }
+          const name = document.createElement("span");
+          name.textContent = rows[0]?.name || preset?.name || selection;
+          header.append(name);
+          const locations = document.createElement("div");
+          locations.className = "rows";
+          for (const row of rows) {
+            const line = document.createElement("div"); line.className = "row";
+            const location = document.createElement("span"); location.className = "location";
+            location.textContent = row.source === "depot" ? "Depot" : row.source === "world"
+              ? "World" : row.location.replace(/^Player · /, "");
+            const value = document.createElement("span"); value.className = row.low ? "value low" : "value";
+            value.textContent = amount(hass, row.value) +
+              (row.capacity != null ? " / " + amount(hass, row.capacity) : "") +
+              (row.fill != null ? " · " + amount(hass, row.fill) + "%" : "");
+            line.append(location, value); locations.append(line);
+          }
+          if (!rows.length) {
+            const empty = document.createElement("span");
+            empty.className = "empty"; empty.textContent = "—";
+            locations.append(empty);
+          }
+          article.append(header, locations); body.append(article);
         }
-        const name = document.createElement("span");
-        name.textContent = rows[0]?.name || preset?.name || selection;
-        header.append(name); section.append(header);
-        for (const row of rows) {
-          const line = document.createElement("div"); line.className = "row";
-          const location = document.createElement("span"); location.className = "location";
-          const serverName = hass.devices?.[row.server]?.name_by_user || hass.devices?.[row.server]?.name;
-          location.textContent = row.location + (!this.config.device_id && serverName ? " · " + serverName : "");
-          const value = document.createElement("span"); value.className = row.low ? "value low" : "value";
-          value.textContent = amount(hass, row.value) +
-            (row.capacity != null ? " / " + amount(hass, row.capacity) : "") +
-            (row.fill != null ? " · " + amount(hass, row.fill) + "%" : "");
-          if (row.low) { const low = document.createElement("small"); low.textContent = "Low stock"; value.append(low); }
-          line.append(location, value); section.append(line);
-        }
-        if (!rows.length) {
-          const empty = document.createElement("small"); empty.textContent = "No monitored stock reading"; section.append(empty);
-        }
-        body.append(section);
       }
       if (!selected.length) body.textContent = "Choose items in the card configuration.";
     }
