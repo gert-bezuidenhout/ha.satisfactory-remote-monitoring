@@ -12,6 +12,7 @@ from custom_components.satisfactory_remote_monitoring import config_flow
 async def test_connection_edit(monkeypatch, scenario):
     entry = SimpleNamespace(
         entry_id="existing",
+        state=config_flow.ConfigEntryState.LOADED,
         unique_id="http://old.example:8080",
         data={"host": "old.example", "port": 8080},
         options={"read_endpoints": ["getPower"], "low_headroom": 15},
