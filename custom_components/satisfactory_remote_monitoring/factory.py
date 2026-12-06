@@ -123,6 +123,7 @@ class FactoryEntity(CoordinatorEntity):
     def __init__(self, entry, source, key, metric, name, read, unit=None, attributes=None):
         super().__init__(entry.runtime_data.factory)
         self.source = source
+        self.metric = metric
         self.key = key
         self.read = read
         self.attributes = attributes or {}
@@ -145,9 +146,31 @@ class FactoryEntity(CoordinatorEntity):
     @property
     def extra_state_attributes(self):
         row = self.record
+        attributes = {}
+        if self.source == "players" and self.metric == "health" and isinstance(row, dict):
+            inventory = row.get("Inventory")
+            if isinstance(inventory, list):
+                attributes = {
+                    "stock_player": row.get("Name") or self.key,
+                    "stock_inventory": inventory,
+                    "stock_player_online": row.get("Online"),
+                }
+        elif self.source in ("world", "depot") and self.metric == "stock":
+            attributes = {
+                "stock_item": self.key,
+                "stock_name": (row or {}).get("Name") or self.key,
+                "stock_source": self.source,
+                "stock_location": "Dimensional Depot" if self.source == "depot" else "World stock",
+            }
+        elif self.source == "storage" and self.metric.startswith("stock_"):
+            attributes = {
+                "stock_item": self.metric.removeprefix("stock_"),
+                "stock_source": "storage",
+                "stock_location": (row or {}).get("Name") or self.key,
+            }
         if not isinstance(row, dict):
-            return {}
-        attributes = {name: row[field] for name, field in self.attributes.items() if field in row}
+            return attributes
+        attributes.update({name: row[field] for name, field in self.attributes.items() if field in row})
         if self.source == "buildings" and isinstance(row.get("PowerInfo"), dict):
             attributes["circuit_group"] = row["PowerInfo"].get("CircuitGroupID")
         return attributes
