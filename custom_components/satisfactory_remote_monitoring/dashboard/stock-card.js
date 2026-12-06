@@ -472,7 +472,7 @@ export function registerStockCard(sections) {
       this.render();
     }
     set hass(hass) { this.currentHass = hass; this.render(); }
-    getCardSize() { return Math.max(2, (this.config?.items?.length || 10) * 0.35); }
+    getCardSize() { return Math.max(2, Math.ceil((this.config?.items?.length ?? 10) / 3) * 1.3); }
     render() {
       if (!this.currentHass || !this.config) return;
       const hass = this.currentHass;
@@ -480,21 +480,19 @@ export function registerStockCard(sections) {
       const selected = this.config.items || presets.map(item => item.key);
       const root = this.shadowRoot;
       root.innerHTML = `<style>
-        ha-card{display:block;padding:12px}
-        h2{font-size:1rem;margin:0 0 8px}
-        h3{font-size:.8rem;margin:10px 0 4px;color:var(--secondary-text-color);overflow-wrap:anywhere}
-        .item{display:grid;grid-template-columns:minmax(112px,.85fr) minmax(0,1.3fr);
-          gap:10px;align-items:center;padding:6px 0;border-top:1px solid var(--divider-color)}
-        header{display:flex;align-items:center;gap:7px;min-width:0;font-size:.8rem;font-weight:600}
-        header span{overflow-wrap:anywhere}
-        img,ha-icon{width:26px;height:26px;flex:0 0 26px;object-fit:contain;--mdc-icon-size:24px}
+        ha-card{display:block;padding:10px}
+        h2{font-size:.95rem;margin:0 0 8px}
+        h3{font-size:.75rem;margin:10px 0 6px;color:var(--secondary-text-color);overflow-wrap:anywhere}
+        .items{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+        .item{min-width:0;padding:7px 5px;border:1px solid var(--divider-color);border-radius:6px}
+        header{display:flex;align-items:center;gap:5px;min-height:28px;margin-bottom:6px;font-size:.75rem;font-weight:600}
+        header span{min-width:0;overflow-wrap:anywhere}
+        img,ha-icon{width:22px;height:22px;flex:0 0 22px;object-fit:contain;--mdc-icon-size:22px}
         .rows{min-width:0;display:grid;gap:3px}
-        .row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;font-size:.75rem;line-height:1.35}
+        .row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:3px;font-size:.7rem;line-height:1.3}
         .location{color:var(--secondary-text-color);overflow-wrap:anywhere}
-        .value{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
-        .low{color:var(--warning-color,#ffb74d)}
-        .empty{color:var(--secondary-text-color);font-size:.75rem}
-        @media(max-width:340px){.item{grid-template-columns:minmax(90px,.7fr) minmax(0,1.3fr);gap:6px}.row{gap:4px}}
+        .value{text-align:right;white-space:normal;overflow-wrap:anywhere;min-width:0;font-variant-numeric:tabular-nums;color:var(--primary-text-color)}
+        .empty{color:var(--secondary-text-color);font-size:.7rem}
       </style><ha-card><h2></h2><div></div></ha-card>`;
       root.querySelector("h2").textContent = this.config.title || "Satisfactory Stock Levels";
       const body = root.querySelector("ha-card > div");
@@ -509,9 +507,14 @@ export function registerStockCard(sections) {
         const device = hass.devices?.[server];
         const heading = document.createElement("h3");
         heading.textContent = device?.name_by_user || device?.name || server || "Satisfactory";
-        body.append(heading);
+        const grid = document.createElement("div");
+        grid.className = "items";
+        body.append(heading, grid);
         for (const selection of selected) {
-          const rows = readings.filter(row => row.key === selection || row.slug === slug(selection));
+          const sourceOrder = { world: 0, depot: 1, player: 2, storage: 3, crash: 4 };
+          const rows = readings.filter(row => row.key === selection || row.slug === slug(selection))
+            .sort((a, b) => (sourceOrder[a.source] ?? 5) - (sourceOrder[b.source] ?? 5) ||
+              a.location.localeCompare(b.location, hass.language, { sensitivity: "base", numeric: true }));
           const preset = presets.find(item => item.key === slug(selection) || item.name === selection);
           const article = document.createElement("article");
           article.className = "item";
@@ -540,10 +543,13 @@ export function registerStockCard(sections) {
             const location = document.createElement("span"); location.className = "location";
             location.textContent = row.source === "depot" ? "Depot" : row.source === "world"
               ? "World" : row.location.replace(/^Player · /, "");
-            const value = document.createElement("span"); value.className = row.low ? "value low" : "value";
+            const value = document.createElement("span"); value.className = "value";
             value.textContent = amount(hass, row.value) +
-              (row.capacity != null ? " / " + amount(hass, row.capacity) : "") +
-              (row.fill != null ? " · " + amount(hass, row.fill) + "%" : "");
+              (row.capacity != null ? " / " + amount(hass, row.capacity) : "");
+            if (row.fill != null) {
+              value.title = "Depot fill " + amount(hass, row.fill) + "%";
+              value.setAttribute("aria-label", value.textContent + ", " + value.title);
+            }
             line.append(location, value); locations.append(line);
           }
           if (!rows.length) {
@@ -551,7 +557,7 @@ export function registerStockCard(sections) {
             empty.className = "empty"; empty.textContent = "—";
             locations.append(empty);
           }
-          article.append(header, locations); body.append(article);
+          article.append(header, locations); grid.append(article);
         }
       }
       if (!selected.length) body.textContent = "Choose items in the card configuration.";
