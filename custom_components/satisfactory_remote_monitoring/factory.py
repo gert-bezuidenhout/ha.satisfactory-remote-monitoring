@@ -166,6 +166,7 @@ class FactoryEntity(CoordinatorEntity):
             attributes = {
                 "stock_item": self.metric.removeprefix("stock_"),
                 "stock_source": "storage",
+                "stock_container": self.key,
                 "stock_location": (row or {}).get("Name") or self.key,
             }
         if not isinstance(row, dict):

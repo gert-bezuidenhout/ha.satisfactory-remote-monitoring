@@ -46,6 +46,7 @@ export function stockRecords(hass, config = {}) {
     const base = state.entity_id.replace(/_stock$/, "");
     records.push({
       id: state.entity_id, key, slug: itemSlug, name, source, location, server,
+      locationId: attrs.stock_container || location,
       value: state.state,
       capacity: source === "depot" ? hass.states[base + "_capacity"]?.state : undefined,
       fill: source === "depot" ? hass.states[base + "_fill"]?.state : undefined,
@@ -458,6 +459,22 @@ const stockImages = {
   "ficsmas_wreath": "Desc_XmasWreath_C.webp"
 };
 
+export function stockPlayers(hass, config = {}) {
+  return Object.values(hass.states || {}).filter(state =>
+    state.entity_id?.startsWith("sensor.") &&
+    Array.isArray(state.attributes?.stock_inventory) &&
+    (!config.entity_prefix || state.entity_id.startsWith(config.entity_prefix)) &&
+    (!config.device_id || hass.entities?.[state.entity_id]?.device_id === config.device_id)
+  ).map(state => ({
+    id: state.entity_id,
+    name: state.attributes.stock_player || state.entity_id,
+    online: state.attributes.stock_player_online,
+    server: hass.entities?.[state.entity_id]?.device_id ||
+      state.attributes.friendly_name?.match(/^Satisfactory\s*\([^)]*\)/i)?.[0] ||
+      config.entity_prefix || "Satisfactory",
+  }));
+}
+
 export function registerStockCard(sections) {
   const presets = Object.values(sections).flat().map(([key, name, suffix]) =>
     ({ key: slug(name), name, image: key, suffix }));
@@ -472,95 +489,114 @@ export function registerStockCard(sections) {
       this.render();
     }
     set hass(hass) { this.currentHass = hass; this.render(); }
-    getCardSize() { return Math.max(2, Math.ceil((this.config?.items?.length ?? 10) / 3) * 1.3); }
+    getCardSize() { return Math.max(2, (this.config?.items?.length ?? 10) * 0.6); }
     render() {
       if (!this.currentHass || !this.config) return;
       const hass = this.currentHass;
       const records = stockRecords(hass, this.config);
+      const players = stockPlayers(hass, this.config);
       const selected = this.config.items || presets.map(item => item.key);
       const root = this.shadowRoot;
       root.innerHTML = `<style>
         ha-card{display:block;padding:10px}
         h2{font-size:.95rem;margin:0 0 8px}
         h3{font-size:.75rem;margin:10px 0 6px;color:var(--secondary-text-color);overflow-wrap:anywhere}
-        .items{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-        .item{min-width:0;padding:7px 5px;border:1px solid var(--divider-color);border-radius:6px}
-        header{display:flex;align-items:center;gap:5px;min-height:28px;margin-bottom:6px;font-size:.75rem;font-weight:600}
-        header span{min-width:0;overflow-wrap:anywhere}
-        img,ha-icon{width:22px;height:22px;flex:0 0 22px;object-fit:contain;--mdc-icon-size:22px}
-        .rows{min-width:0;display:grid;gap:3px}
-        .row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:3px;font-size:.7rem;line-height:1.3}
-        .location{color:var(--secondary-text-color);overflow-wrap:anywhere}
-        .value{text-align:right;white-space:normal;overflow-wrap:anywhere;min-width:0;font-variant-numeric:tabular-nums;color:var(--primary-text-color)}
-        .empty{color:var(--secondary-text-color);font-size:.7rem}
+        .scroll{max-width:100%;overflow-x:auto}
+        table{border-collapse:separate;border-spacing:0;width:100%;font-size:.75rem;color:var(--primary-text-color)}
+        th,td{padding:5px 7px;text-align:center;border-bottom:1px solid var(--divider-color);font-variant-numeric:tabular-nums}
+        thead th{font-size:.7rem;font-weight:500;color:var(--secondary-text-color);min-width:52px;white-space:normal}
+        tbody th{text-align:left;min-width:132px;font-weight:500}
+        td{white-space:nowrap}
+        .item{display:flex;align-items:center;gap:6px;white-space:nowrap}
+        img,ha-icon{width:20px;height:20px;flex:0 0 20px;object-fit:contain;--mdc-icon-size:20px}
+        .item-column{position:sticky;left:0;background:var(--ha-card-background,var(--card-background-color,#1e1e1e));z-index:1}
+        .empty{font-size:.75rem;color:var(--secondary-text-color)}
       </style><ha-card><h2></h2><div></div></ha-card>`;
       root.querySelector("h2").textContent = this.config.title || "Satisfactory Stock Levels";
       const body = root.querySelector("ha-card > div");
-      const groups = new Map();
-      for (const row of records) {
-        if (!selected.some(item => row.key === item || row.slug === slug(item))) continue;
-        if (!groups.has(row.server)) groups.set(row.server, []);
-        groups.get(row.server).push(row);
+      if (!selected.length) {
+        body.textContent = "Choose items in the card configuration.";
+        return;
       }
-      if (!groups.size) groups.set(this.config.device_id || "", []);
-      for (const [server, readings] of groups) {
+      const servers = new Set([...records, ...players].map(row => row.server));
+      if (!servers.size) servers.add(this.config.device_id || "");
+      for (const server of servers) {
+        const readings = records.filter(row => row.server === server);
         const device = hass.devices?.[server];
         const heading = document.createElement("h3");
         heading.textContent = device?.name_by_user || device?.name || server || "Satisfactory";
-        const grid = document.createElement("div");
-        grid.className = "items";
-        body.append(heading, grid);
+        const serverPlayers = players.filter(player => player.server === server)
+          .sort((a, b) => a.name.localeCompare(b.name, hass.language, { sensitivity:"base", numeric:true }));
+        const columns = [
+          { name:"World Storage", source:"world" },
+          { name:"Depot Storage", source:"depot" },
+          ...serverPlayers.map(player => ({
+            name:player.name, source:"player", id:player.id,
+            title:player.online === false ? "Offline" : player.online === true ? "Online" : "",
+          })),
+        ];
+        const matches = row => selected.some(item => row.key === item || row.slug === slug(item));
+        const containers = new Map();
+        for (const row of readings.filter(row => row.source === "storage" && matches(row)))
+          containers.set(row.locationId, row.location);
+        for (const [id, name] of [...containers].sort((a,b) => a[1].localeCompare(b[1])))
+          columns.push({ name, source:"storage", id });
+        if (readings.some(row => row.source === "crash" && matches(row)))
+          columns.push({ name:"Crash Sites", source:"crash" });
+        const scroll = document.createElement("div");
+        scroll.className = "scroll";
+        scroll.setAttribute("role", "region");
+        scroll.setAttribute("aria-label", heading.textContent + " stock");
+        scroll.tabIndex = 0;
+        const table = document.createElement("table");
+        const thead = document.createElement("thead"), headerRow = document.createElement("tr");
+        const itemHeader = document.createElement("th");
+        itemHeader.textContent = "Item"; itemHeader.scope = "col"; itemHeader.className = "item-column";
+        headerRow.append(itemHeader);
+        for (const column of columns) {
+          const cell = document.createElement("th");
+          cell.scope = "col"; cell.textContent = column.name;
+          if (column.title) cell.title = column.title;
+          headerRow.append(cell);
+        }
+        thead.append(headerRow);
+        const tbody = document.createElement("tbody");
         for (const selection of selected) {
-          const sourceOrder = { world: 0, depot: 1, player: 2, storage: 3, crash: 4 };
-          const rows = readings.filter(row => row.key === selection || row.slug === slug(selection))
-            .sort((a, b) => (sourceOrder[a.source] ?? 5) - (sourceOrder[b.source] ?? 5) ||
-              a.location.localeCompare(b.location, hass.language, { sensitivity: "base", numeric: true }));
+          const rows = readings.filter(row => row.key === selection || row.slug === slug(selection));
           const preset = presets.find(item => item.key === slug(selection) || item.name === selection);
-          const article = document.createElement("article");
-          article.className = "item";
-          const header = document.createElement("header");
+          const row = document.createElement("tr"), itemCell = document.createElement("th");
+          itemCell.scope = "row"; itemCell.className = "item-column";
+          const item = document.createElement("span"); item.className = "item";
           const image = stockImages[rows[0]?.key] || stockImages[rows[0]?.slug] || stockImages[slug(selection)];
           if (image || preset) {
             const icon = document.createElement("img");
-            const path = image ? "./stock/items/" + image
-              : `./stock/${preset.image}.${preset.image === "drop-pod" ? "jpeg" : "webp"}`;
+            const path = image ? "./stock/items/" + image :
+              `./stock/${preset.image}.${preset.image === "drop-pod" ? "jpeg" : "webp"}`;
             const url = new URL(path, import.meta.url);
             url.search = new URL(import.meta.url).search;
             icon.src = url.href; icon.alt = ""; icon.loading = "lazy";
-            header.append(icon);
+            item.append(icon);
           } else {
             const icon = document.createElement("ha-icon");
-            icon.setAttribute("icon", "mdi:package-variant");
-            header.append(icon);
+            icon.setAttribute("icon", "mdi:package-variant"); item.append(icon);
           }
-          const name = document.createElement("span");
-          name.textContent = rows[0]?.name || preset?.name || selection;
-          header.append(name);
-          const locations = document.createElement("div");
-          locations.className = "rows";
-          for (const row of rows) {
-            const line = document.createElement("div"); line.className = "row";
-            const location = document.createElement("span"); location.className = "location";
-            location.textContent = row.source === "depot" ? "Depot" : row.source === "world"
-              ? "World" : row.location.replace(/^Player · /, "");
-            const value = document.createElement("span"); value.className = "value";
-            value.textContent = amount(hass, row.value) +
-              (row.capacity != null ? " / " + amount(hass, row.capacity) : "");
-            if (row.fill != null) {
-              value.title = "Depot fill " + amount(hass, row.fill) + "%";
-              value.setAttribute("aria-label", value.textContent + ", " + value.title);
-            }
-            line.append(location, value); locations.append(line);
+          const label = document.createElement("span");
+          label.textContent = rows[0]?.name || preset?.name || selection;
+          item.append(label); itemCell.append(item); row.append(itemCell);
+          for (const column of columns) {
+            const reading = rows.find(value => value.source === column.source &&
+              (column.source === "player" ? value.id === column.id :
+                column.source === "storage" ? value.locationId === column.id : true));
+            const cell = document.createElement("td");
+            cell.textContent = amount(hass, reading?.value);
+            if (column.source === "depot" && reading?.capacity != null)
+              cell.title = "Capacity " + amount(hass, reading.capacity);
+            row.append(cell);
           }
-          if (!rows.length) {
-            const empty = document.createElement("span");
-            empty.className = "empty"; empty.textContent = "—";
-            locations.append(empty);
-          }
-          article.append(header, locations); grid.append(article);
+          tbody.append(row);
         }
+        table.append(thead, tbody); scroll.append(table); body.append(heading, scroll);
       }
-      if (!selected.length) body.textContent = "Choose items in the card configuration.";
     }
   }
   class StockEditor extends HTMLElement {
