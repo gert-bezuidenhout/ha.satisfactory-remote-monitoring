@@ -114,13 +114,17 @@ The stock card uses a centred Satisfactory logo and Stock Levels heading. Server
 
 ## Power circuits card
 
-The Power Circuits card matches the centred logo and server headings of the stock card. It discovers currently available circuit entities, groups them by server, and shows consumption, maximum demand, production, capacity, spare capacity, battery charge, and circuit load. Historical circuits whose readings are all unavailable are omitted. A reported fuse problem displays the supplied breaker image as Off; a healthy fuse displays On. Unknown fuse status is a muted dash. Breakers are status indicators.
+The Power Circuits card uses the centred Satisfactory logo and server heading. A compact generator row shows images and live counts for Coal, Geothermal, Biomass, Fuel, and Nuclear generators from each server's `*_generator_count` sensors. Counts remain separate per server; unavailable counts display a muted dash and known zero counts remain numeric. Enable the corresponding generator monitoring endpoints if the sensors are missing.
 
-A flashing electrical warning appears at the configured threshold (90% by default) when consumption approaches maximum demand or capacity, maximum demand approaches capacity, or the integration reports low headroom. Hover over the warning for its reasons. Reduced-motion preferences disable flashing. The visual editor configures the title, server and threshold.
+Each circuit has a vertically centred breaker image with the lower white panel hidden. The image communicates On/Off without a separate status label; tripped circuits also show a small Tripped label. Circuit rows with only zero or unknown power readings are omitted, while idle circuits with capacity or demand and tripped circuits stay visible.
+
+The live gauge marks **Consumption, Production, and Max demand** on one shared MW scale. Positions and fills transition as readings change, without rebuilding the row on each poll. Capacity appears separately below the gauge with load and spare capacity. Load uses the integration's circuit load reading or consumption divided by capacity; capacity is not substituted for production. Missing readings remain dashes. Battery charge appears beside bundled Power Storage artwork with a small charge bar.
+
+The warning logo and flashing animation have been removed. A subtle gauge outline can indicate load or maximum demand approaching capacity, controlled by the existing `warning_threshold` setting. Reduced-motion preferences disable gauge transitions. The visual editor configures the title, server and threshold.
 
 ```yaml
 type: custom:satisfactory-power-card
 warning_threshold: 90
 ```
 
-Existing power card types continue to work. The integration updates the bundled resource automatically; no manual resource URL change is required.
+Existing card configurations and automatic versioned resource loading continue to work. No manual resource URL change is needed. The bundled generator and battery artwork is credited in [the power asset notes](custom_components/satisfactory_remote_monitoring/dashboard/power/README.md).
