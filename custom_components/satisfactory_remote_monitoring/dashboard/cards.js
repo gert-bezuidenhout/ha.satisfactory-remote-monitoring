@@ -229,7 +229,7 @@ class SatisfactorySummaryCard extends HTMLElement {
   render() {
     if(!this.config || !this.currentHass) return;
     const id=this.config.entity || Object.keys(this.currentHass.states).sort().find(id =>
-      /^sensor\\.satisfactory(?:_.+)?_sink_coupons$/.test(id));
+      /^sensor\.satisfactory(?:_.+)?_sink_coupons$/.test(id));
     const value=this.currentHass.states[id]?.state;
     this.shadowRoot.innerHTML=`<style>
       ha-card{padding:16px;text-align:center}
@@ -239,7 +239,7 @@ class SatisfactorySummaryCard extends HTMLElement {
       </style><ha-card><div class="ticket"><img alt="FICSIT Printable Coupons"><output></output></div></ha-card>`;
     const image=new URL("./coupon-popup.png",import.meta.url);image.search=new URL(import.meta.url).search;
     this.shadowRoot.querySelector("img").src=image.href;
-    this.shadowRoot.querySelector("output").textContent=/^\\d+(?:\\.0+)?$/.test(value || "")?value.split(".")[0]:"—";
+    this.shadowRoot.querySelector("output").textContent=/^\d+(?:\.0+)?$/.test(value || "")?value.split(".")[0]:"—";
   }
 }
 
