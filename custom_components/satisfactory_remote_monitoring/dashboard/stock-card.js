@@ -475,9 +475,20 @@ export function stockPlayers(hass, config = {}) {
   }));
 }
 
+export function playerStockSummary(rows, players) {
+  const inventory = rows.filter(row => row.source === "player");
+  const known = inventory.every(row => Number.isFinite(Number(row.value)));
+  const total = players.length && known ? inventory.reduce((sum, row) => sum + Number(row.value), 0) : undefined;
+  const holders = players.map(player => ({
+    ...player, value: inventory.find(row => row.id === player.id)?.value,
+  })).filter(player => Number.isFinite(Number(player.value)) && Number(player.value) > 0);
+  return { total, holders, known };
+}
+
 export function registerStockCard(sections) {
   const presets = Object.values(sections).flat().map(([key, name, suffix]) =>
     ({ key: slug(name), name, image: key, suffix }));
+  let playerPopupId = 0;
   class StockCard extends HTMLElement {
     static getStubConfig() { return {}; }
     static getConfigElement() { return document.createElement("satisfactory-stock-editor"); }
@@ -496,6 +507,11 @@ export function registerStockCard(sections) {
       const records = stockRecords(hass, this.config);
       const players = stockPlayers(hass, this.config);
       const selected = this.config.items || presets.map(item => item.key);
+      const deviceNames = [...new Set([...records, ...players].map(row => row.server))]
+        .map(id => [id, hass.devices?.[id]?.name_by_user, hass.devices?.[id]?.name]);
+      const signature = JSON.stringify([this.config, hass.language, records, players, deviceNames]);
+      if (signature === this.renderSignature) return;
+      this.renderSignature = signature;
       const root = this.shadowRoot;
       root.innerHTML = `<style>
         ha-card{display:block;padding:10px}
@@ -511,6 +527,15 @@ export function registerStockCard(sections) {
         img,ha-icon{width:20px;height:20px;flex:0 0 20px;object-fit:contain;--mdc-icon-size:20px}
         .item-column{position:sticky;left:0;background:var(--ha-card-background,var(--card-background-color,#1e1e1e));z-index:1}
         .empty{font-size:.75rem;color:var(--secondary-text-color)}
+        .player-total{font:inherit;color:inherit;background:none;border:0;padding:3px 6px;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
+        .player-total:focus-visible{outline:2px solid var(--primary-color);border-radius:3px}
+        .player-popup{position:fixed;inset:auto;margin:0;padding:10px;max-width:calc(100vw - 24px);box-sizing:border-box;
+          border:1px solid var(--divider-color);border-radius:8px;background:var(--ha-card-background,var(--card-background-color,#1e1e1e));
+          color:var(--primary-text-color);box-shadow:0 4px 18px #0006;font: .8rem/1.5 var(--paper-font-body1_-_font-family,Arial,sans-serif)}
+        .player-popup strong{display:block;margin-bottom:5px}
+        .holder{display:flex;justify-content:space-between;gap:20px}
+        .holder span:first-child{overflow-wrap:anywhere}
+        .holder span:last-child{font-variant-numeric:tabular-nums}
       </style><ha-card><h2></h2><div></div></ha-card>`;
       root.querySelector("h2").textContent = this.config.title || "Satisfactory Stock Levels";
       const body = root.querySelector("ha-card > div");
@@ -530,10 +555,7 @@ export function registerStockCard(sections) {
         const columns = [
           { name:"World Storage", source:"world" },
           { name:"Depot Storage", source:"depot" },
-          ...serverPlayers.map(player => ({
-            name:player.name, source:"player", id:player.id,
-            title:player.online === false ? "Offline" : player.online === true ? "Online" : "",
-          })),
+          { name:"Player Storage", source:"player" },
         ];
         const matches = row => selected.some(item => row.key === item || row.slug === slug(item));
         const containers = new Map();
@@ -588,7 +610,72 @@ export function registerStockCard(sections) {
               (column.source === "player" ? value.id === column.id :
                 column.source === "storage" ? value.locationId === column.id : true));
             const cell = document.createElement("td");
-            cell.textContent = amount(hass, reading?.value);
+            if (column.source === "player") {
+              const summary = playerStockSummary(rows, serverPlayers);
+              const button = document.createElement("button");
+              button.type = "button"; button.className = "player-total";
+              button.textContent = amount(hass, summary.total);
+              button.setAttribute("aria-label", label.textContent + " player storage: " + button.textContent);
+              button.setAttribute("aria-haspopup", "dialog");
+              button.setAttribute("aria-expanded", "false");
+              const popup = document.createElement("div");
+              popup.className = "player-popup"; popup.popover = "auto";
+              popup.id = "satisfactory-player-stock-" + (++playerPopupId);
+              button.setAttribute("aria-controls", popup.id);
+              popup.setAttribute("role", "dialog");
+              popup.setAttribute("aria-label", label.textContent + " player storage");
+              const title = document.createElement("strong");
+              title.textContent = label.textContent; popup.append(title);
+              for (const player of summary.holders) {
+                const holder = document.createElement("div"); holder.className = "holder";
+                const name = document.createElement("span"), count = document.createElement("span");
+                name.textContent = player.name + (player.online === false ? " (offline)" : "");
+                count.textContent = amount(hass, player.value);
+                holder.append(name, count); popup.append(holder);
+              }
+              if (!summary.holders.length) {
+                const empty = document.createElement("div");
+                empty.textContent = !serverPlayers.length ? "No monitored player inventories." :
+                  summary.known ? "No reported player stock." : "Player inventory unavailable.";
+                popup.append(empty);
+              } else if (!summary.known) {
+                const warning = document.createElement("div");
+                warning.textContent = "Some inventory amounts are unavailable."; popup.append(warning);
+              }
+              let pinned = false, closeTimer;
+              const hide = () => {
+                clearTimeout(closeTimer);
+                if (popup.matches(":popover-open")) popup.hidePopover();
+                pinned = false; button.setAttribute("aria-expanded", "false");
+              };
+              const show = () => {
+                clearTimeout(closeTimer);
+                if (!popup.isConnected) return;
+                if (!popup.matches(":popover-open")) popup.showPopover();
+                button.setAttribute("aria-expanded", "true");
+                const anchor = button.getBoundingClientRect(), box = popup.getBoundingClientRect();
+                popup.style.left = Math.max(8, Math.min(anchor.left, window.innerWidth - box.width - 8)) + "px";
+                popup.style.top = Math.max(8, anchor.bottom + box.height + 6 <= window.innerHeight - 8 ?
+                  anchor.bottom + 6 : anchor.top - box.height - 6) + "px";
+              };
+              const leave = () => { if (!pinned) closeTimer = setTimeout(hide, 120); };
+              button.addEventListener("pointerenter", show);
+              button.addEventListener("pointerleave", leave);
+              popup.addEventListener("pointerenter", show);
+              popup.addEventListener("pointerleave", leave);
+              button.addEventListener("focus", show);
+              button.addEventListener("blur", () => { if (!pinned) hide(); });
+              button.addEventListener("click", () => {
+                if (pinned && popup.matches(":popover-open")) hide();
+                else { pinned = true; show(); }
+              });
+              popup.addEventListener("toggle", event => {
+                if (event.newState === "closed") {
+                  pinned = false; button.setAttribute("aria-expanded", "false");
+                }
+              });
+              cell.append(button); root.append(popup);
+            } else cell.textContent = amount(hass, reading?.value);
             if (column.source === "depot" && reading?.capacity != null)
               cell.title = "Capacity " + amount(hass, reading.capacity);
             row.append(cell);
