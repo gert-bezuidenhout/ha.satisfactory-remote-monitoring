@@ -1,7 +1,7 @@
 const slug = value => String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
 const amount = (hass, value) => {
   const number = value != null && String(value).trim() ? Number(value) : NaN;
-  return Number.isFinite(number) ? number.toLocaleString(hass.language) : "—";
+  return Number.isFinite(number) ? number.toLocaleString(hass.language) : "-";
 };
 
 export function stockRecords(hass, config = {}) {
@@ -515,8 +515,8 @@ export function registerStockCard(sections) {
       const root = this.shadowRoot;
       root.innerHTML = `<style>
         ha-card{display:block;padding:10px}
-        h2{font-size:.95rem;margin:0 0 8px}
-        h3{font-size:.75rem;margin:10px 0 6px;color:var(--secondary-text-color);overflow-wrap:anywhere}
+        h2{font-size:.95rem;margin:0 0 8px;text-align:center}
+        h3{text-align:center;font-size:.75rem;margin:10px 0 6px;color:var(--secondary-text-color);overflow-wrap:anywhere}
         .scroll{max-width:100%;overflow-x:auto}
         table{border-collapse:separate;border-spacing:0;width:100%;font-size:.75rem;color:var(--primary-text-color)}
         th,td{padding:5px 7px;text-align:center;border-bottom:1px solid var(--divider-color);font-variant-numeric:tabular-nums}
@@ -526,7 +526,10 @@ export function registerStockCard(sections) {
         .item{display:flex;align-items:center;gap:6px;white-space:nowrap}
         img,ha-icon{width:20px;height:20px;flex:0 0 20px;object-fit:contain;--mdc-icon-size:20px}
         .item-column{position:sticky;left:0;background:var(--ha-card-background,var(--card-background-color,#1e1e1e));z-index:1}
+        .brand-logo{display:block;width:min(75%,260px);height:auto;max-height:64px;object-fit:contain;margin:2px auto 8px}
         .empty{font-size:.75rem;color:var(--secondary-text-color)}
+        .missing{color:var(--disabled-text-color,#777);opacity:.65}
+        .missing .player-total{text-decoration:none}
         .player-total{font:inherit;color:inherit;background:none;border:0;padding:3px 6px;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
         .player-total:focus-visible{outline:2px solid var(--primary-color);border-radius:3px}
         .player-popup{position:fixed;inset:auto;margin:0;padding:10px;max-width:calc(100vw - 24px);box-sizing:border-box;
@@ -536,8 +539,11 @@ export function registerStockCard(sections) {
         .holder{display:flex;justify-content:space-between;gap:20px}
         .holder span:first-child{overflow-wrap:anywhere}
         .holder span:last-child{font-variant-numeric:tabular-nums}
-      </style><ha-card><h2></h2><div></div></ha-card>`;
-      root.querySelector("h2").textContent = this.config.title || "Satisfactory Stock Levels";
+      </style><ha-card><img class="brand-logo" alt="Satisfactory"><h2></h2><div></div></ha-card>`;
+      const logoUrl = new URL("./satisfactory-logo.png", import.meta.url);
+      logoUrl.search = new URL(import.meta.url).search;
+      root.querySelector(".brand-logo").src = logoUrl.href;
+      root.querySelector("h2").textContent = this.config.title || "Stock Levels";
       const body = root.querySelector("ha-card > div");
       if (!selected.length) {
         body.textContent = "Choose items in the card configuration.";
@@ -549,7 +555,8 @@ export function registerStockCard(sections) {
         const readings = records.filter(row => row.server === server);
         const device = hass.devices?.[server];
         const heading = document.createElement("h3");
-        heading.textContent = device?.name_by_user || device?.name || server || "Satisfactory";
+        heading.textContent = (device?.name_by_user || device?.name || server || "Satisfactory")
+          .replace(/\s*\([^)]*:\d+\)\s*$/, "").trim() || "Satisfactory";
         const serverPlayers = players.filter(player => player.server === server)
           .sort((a, b) => a.name.localeCompare(b.name, hass.language, { sensitivity:"base", numeric:true }));
         const columns = [
@@ -614,7 +621,7 @@ export function registerStockCard(sections) {
               const summary = playerStockSummary(rows, serverPlayers);
               const button = document.createElement("button");
               button.type = "button"; button.className = "player-total";
-              button.textContent = amount(hass, summary.total);
+              button.textContent = summary.total === 0 ? "-" : amount(hass, summary.total);
               button.setAttribute("aria-label", label.textContent + " player storage: " + button.textContent);
               button.setAttribute("aria-haspopup", "dialog");
               button.setAttribute("aria-expanded", "false");
@@ -678,6 +685,7 @@ export function registerStockCard(sections) {
             } else cell.textContent = amount(hass, reading?.value);
             if (column.source === "depot" && reading?.capacity != null)
               cell.title = "Capacity " + amount(hass, reading.capacity);
+            if (cell.textContent.trim() === "-") cell.classList.add("missing");
             row.append(cell);
           }
           tbody.append(row);

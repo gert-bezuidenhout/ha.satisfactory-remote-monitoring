@@ -109,3 +109,5 @@ items:
 ```
 
 The previous configuration with only `type` retains its ten preset items. The existing `entity_prefix` filter is supported, and `device_id` can restrict discovery to one server. Item class IDs are also accepted in `items`.
+
+The stock card uses a centred Satisfactory logo and Stock Levels heading. Server headings omit the address suffix. Zero player totals and missing readings appear as darker dashes, while known zero world/depot stock remains numeric.
