@@ -7,6 +7,8 @@ on:
       - custom_components/satisfactory_remote_monitoring/manifest.json
       - .github/workflows/release.yml
       - tests/test_connection.py
+      - tests/power-card.test.cjs
+      - tests/coupons-card.test.cjs
   workflow_dispatch:
 
 permissions:
