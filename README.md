@@ -111,3 +111,16 @@ items:
 The previous configuration with only `type` retains its ten preset items. The existing `entity_prefix` filter is supported, and `device_id` can restrict discovery to one server. Item class IDs are also accepted in `items`.
 
 The stock card uses a centred Satisfactory logo and Stock Levels heading. Server headings omit the address suffix. Zero player totals and missing readings appear as darker dashes, while known zero world/depot stock remains numeric.
+
+## Power circuits card
+
+The Power Circuits card matches the centred logo and server headings of the stock card. It discovers currently available circuit entities, groups them by server, and shows consumption, maximum demand, production, capacity, spare capacity, battery charge, and circuit load. Historical circuits whose readings are all unavailable are omitted. A reported fuse problem displays the supplied breaker image as Off; a healthy fuse displays On. Unknown fuse status is a muted dash. Breakers are status indicators.
+
+A flashing electrical warning appears at the configured threshold (90% by default) when consumption approaches maximum demand or capacity, maximum demand approaches capacity, or the integration reports low headroom. Hover over the warning for its reasons. Reduced-motion preferences disable flashing. The visual editor configures the title, server and threshold.
+
+```yaml
+type: custom:satisfactory-power-card
+warning_threshold: 90
+```
+
+Existing power card types continue to work. The integration updates the bundled resource automatically; no manual resource URL change is required.
