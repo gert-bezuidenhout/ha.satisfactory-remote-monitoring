@@ -11,3 +11,13 @@ test('Battery colours switch at 20 and 50 percent and unknown readings stay unkn
  for(const value of [null,undefined,'unknown','unavailable','']){assert.equal(context.batteryLevel(value).percent,null);assert.equal(context.batteryLevel(value).color,null);}
  assert.equal(context.batteryLevel(-5).percent,0);assert.equal(context.batteryLevel(120).percent,100);
 });
+test('Longest power segment is painted first for every value ordering',()=>{
+ for(const consumed of [100,200,300])for(const production of [100,200,300])for(const demand of [100,200,300]){
+   const gauge=context.powerGauge({power_consumed:consumed,power_production:production,power_max_consumed:demand});
+   const keys=Array.from(context.powerSegments(gauge));assert.equal(keys.length,3);
+   for(let i=1;i<keys.length;i++)assert(gauge[keys[i-1]]>=gauge[keys[i]]);
+ }
+ assert.deepEqual(Array.from(context.powerSegments(context.powerGauge({power_consumed:15000,power_production:8633.1,power_max_consumed:10365}))),['consumed','demand','production']);
+ assert.deepEqual(Array.from(context.powerSegments(context.powerGauge({power_consumed:0}))),['consumed']);
+ assert.deepEqual(Array.from(context.powerSegments(context.powerGauge({}))),[]);
+});

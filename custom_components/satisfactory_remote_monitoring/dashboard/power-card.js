@@ -3,8 +3,9 @@ const cleanName = name => (name || 'Satisfactory').replace(/\s*\([^)]*\)\s*$/, '
 const metrics = 'power_consumed|power_max_consumed|power_capacity|power_production|spare_capacity|circuit_load|battery_charge|fuse_tripped|low_power_headroom';
 const pattern = new RegExp(`^(sensor|binary_sensor)\\.(satisfactory(?:_.+)?)_circuit_group_(\\d+)_(${metrics})$`);
 export const generatorTypes = [
-  ['coal', 'Coal', 'coal.webp'], ['geothermal', 'Geothermal', 'geothermal.webp'],
-  ['biomass', 'Biomass', 'biomass.webp'], ['fuel', 'Fuel', 'fuel.webp'], ['nuclear', 'Nuclear', 'nuclear.webp'],
+  ['biomass', 'Biomass Burner', 'biomass.webp'], ['coal', 'Coal Generator', 'coal.webp'],
+  ['fuel', 'Fuel Generator', 'fuel.webp'], ['geothermal', 'Geothermal Generator', 'geothermal.webp'],
+  ['nuclear', 'Nuclear Power Plant', 'nuclear.webp'],
 ];
 function serverFor(hass, id, prefix, state, config) {
   const device = hass.entities?.[id]?.device_id;
@@ -59,6 +60,10 @@ export function powerGauge(v) {
     load:v.circuit_load ?? (capacity > 0 && consumed != null ? consumed/capacity*100 : null),
     spare:v.spare_capacity ?? (capacity != null && consumed != null ? capacity-consumed : null)};
 }
+export function powerSegments(gauge) {
+  return ['consumed','production','demand'].filter(key => gauge[key] != null)
+    .sort((a,b) => Math.max(0,gauge[b]) - Math.max(0,gauge[a]));
+}
 export function batteryLevel(value) {
   const level = numeric(value);
   const percent = level == null ? null : Math.max(0, Math.min(100, level));
@@ -74,7 +79,7 @@ const css = `
   h3{font-size:12px;font-weight:400;color:var(--secondary-text-color);text-align:center;margin:12px 0 18px}
   .generators{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin:0 0 16px;gap:0}
   .generator{text-align:center;min-width:0;padding:0 4px;border-right:1px solid var(--divider-color,#353535)}.generator:last-child{border:0}
-  .generator img{width:100%;height:56px;object-fit:contain;display:block;margin:0 auto 6px}.generator span{font-size:10px;color:var(--secondary-text-color);display:block;overflow-wrap:anywhere}.generator output{font-size:19px;font-weight:600;display:block;line-height:1.6;font-variant-numeric:tabular-nums}
+  .generator img{width:100%;height:56px;object-fit:contain;display:block;margin:0 auto 6px}.generator span{font-size:10px;color:var(--secondary-text-color);display:block;overflow-wrap:anywhere;line-height:1.35;min-height:4.05em}.generator output{font-size:19px;font-weight:600;display:block;line-height:1.6;font-variant-numeric:tabular-nums}
   article{display:grid;grid-template-columns:64px minmax(0,1fr);gap:14px;padding:16px 0;border-top:1px solid var(--divider-color,#353535)}
   .breaker{align-self:center;min-width:0}.breaker-window{width:100%;aspect-ratio:480/558;overflow:hidden;border-radius:3px}.breaker img{display:block;width:100%;height:auto}.breaker .missing{text-align:center;font-size:20px}.content{min-width:0}
   header{font-size:12px;font-weight:600;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between}.fault{font-size:10px;color:var(--error-color,#f36c77);font-weight:400}
@@ -83,7 +88,7 @@ const css = `
   .reading dt:before{content:'';display:inline-block;width:5px;height:5px;border-radius:50%;margin-right:4px;background:var(--key)}
   .used{--key:#f3a34c}.capacity{--key:#65cf87}.demand{--key:#ed667a}
   .gauge{height:8px;position:relative;background:var(--divider-color,#393f42);border-radius:5px;isolation:isolate;margin:0 5px 20px}
-  .segment{position:absolute;inset:0 auto 0 0;width:0;border-radius:5px;transition:width .7s ease;background:var(--key)}.segment.used{z-index:3;background:linear-gradient(90deg,#ce782d,#f3ac59)}.segment.capacity{z-index:2;opacity:.65}.segment.demand{z-index:1;opacity:.65}
+  .segment{position:absolute;inset:0 auto 0 0;width:0;border-radius:5px;transition:width .7s ease;background:var(--key)}.segment.used{background:linear-gradient(90deg,#ce782d,#f3ac59)}
   .marker{position:absolute;top:-4px;width:2px;height:16px;background:var(--key);transform:translateX(-50%);z-index:4;transition:left .7s ease;box-shadow:0 0 0 1px var(--ha-card-background,var(--card-background-color,#1c1c1c))}.marker:after{content:'';position:absolute;width:6px;height:6px;left:-2px;top:5px;border-radius:50%;background:var(--key)}
   .circuit-status{display:flex;gap:10px;align-items:center}.load{font-size:11px;font-weight:400;color:var(--secondary-text-color);white-space:nowrap}.load output{color:#65cf87;font-weight:600;margin-left:4px}
   .footer{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;border-top:1px solid var(--divider-color,#353535);padding-top:10px;align-items:center}.footer dl{margin:0;min-width:0}.footer>dl:nth-child(2){text-align:right}
@@ -117,7 +122,7 @@ class PowerCard extends HTMLElement {
     this.serverRefs=new Map();const list=this.shadowRoot.querySelector('#servers');list.replaceChildren();
     if(!servers.length){list.append(make('p','empty','No current circuit data. Enable power monitoring in the integration.'));return;}
     for(const server of servers){const section=make('section'),heading=make('h3','',server.name),generators=make('div','generators');section.append(heading,generators);const refs={generators:new Map(),circuits:new Map()};this.serverRefs.set(server.server,refs);
-      for(const [type,name,file]of generatorTypes){const cell=make('div','generator'),img=make('img'),label=make('span','',name),value=make('output');img.src=asset(`./power/${file}`);img.alt=`${name} generator`;cell.append(img,label,value);generators.append(cell);refs.generators.set(type,value);}
+      for(const [type,name,file]of generatorTypes){const cell=make('div','generator'),img=make('img'),label=make('span','',name),value=make('output');img.src=asset(`./power/${file}`);img.alt=name;cell.append(img,label,value);generators.append(cell);refs.generators.set(type,value);}
       for(const row of server.circuits){const ref=this.buildCircuit(row);section.append(ref.article);refs.circuits.set(row.group,ref);}
       if(!server.circuits.length)section.append(make('p','empty','No active circuits reported.'));
       list.append(section);
@@ -130,7 +135,7 @@ class PowerCard extends HTMLElement {
     for(const [key,label,cls]of [['consumed','Consumption','used'],['production','Production','capacity'],['demand','Max demand','demand']]){const pair=make('div',`reading ${cls}`),dd=make('dd');pair.append(make('dt','',label),dd);readings.append(pair);refs.values[key]=dd;const segment=make('div',`segment ${cls}`),marker=make('span',`marker ${cls}`);gauge.append(segment,marker);refs.segments[key]=segment;refs.markers[key]=marker;}
     content.append(readings,gauge);const footer=make('div','footer');
     for(const [key,label,cls]of [['capacity','Capacity',''],['spare','Spare capacity','']]){const dl=make('dl',cls),dd=make('dd');dl.append(make('dt','',label),dd);footer.append(dl);refs.values[key]=dd;}
-    const battery=make('div','battery'),batteryImg=make('img'),data=make('dl','battery-data'),charge=make('div','charge'),fill=make('i'),dd=make('dd');batteryImg.src=asset('./power/battery.webp');batteryImg.alt='Power Storage';charge.append(fill);data.append(make('dt','','Battery'),dd,charge);battery.append(batteryImg,data);footer.append(battery);refs.values.battery=dd;refs.charge=charge;refs.fill=fill;refs.batteryData=data;content.append(footer);return refs;
+    const battery=make('div','battery'),batteryImg=make('img'),data=make('dl','battery-data'),charge=make('div','charge'),fill=make('i'),dd=make('dd');batteryImg.src=asset('./power/battery.webp');batteryImg.alt='Power Storage';charge.append(fill);data.append(make('dt','','Power Storage'),dd,charge);battery.append(batteryImg,data);footer.append(battery);refs.values.battery=dd;refs.charge=charge;refs.fill=fill;refs.batteryData=data;content.append(footer);return refs;
   }
   updateCircuit(ref,row){
     const v=row.values,g=powerGauge(v),tripped=v.fuse_tripped;
@@ -138,11 +143,12 @@ class PowerCard extends HTMLElement {
     if(tripped!=null){const src=asset(tripped?'./fuse-off.webp':'./fuse-on.webp');if(ref.img.src!==src)ref.img.src=src;ref.img.alt=tripped?'Breaker Off - fuse tripped':'Breaker On';}
     ref.fault.textContent=tripped?'Tripped':'';
     for(const key of ['consumed','production','demand']){this.setValue(ref.values[key],g[key],'MW');const percent=g[{consumed:'used',production:'produced',demand:'max'}[key]];ref.markers[key].hidden=percent==null;ref.segments[key].hidden=percent==null;ref.markers[key].style.left=`${percent??0}%`;ref.segments[key].style.width=`${percent??0}%`;ref.markers[key].title=`${{consumed:'Consumption',production:'Production',demand:'Max demand'}[key]}: ${format(g[key])} MW`;}
+    powerSegments(g).forEach((key,index) => {ref.segments[key].style.zIndex=String(index+1);});
     this.setValue(ref.values.load,g.load,'%');this.setValue(ref.values.capacity,g.capacity,'MW');this.setValue(ref.values.spare,g.spare,'MW');this.setValue(ref.values.battery,v.battery_charge,'%');
     const battery=batteryLevel(v.battery_charge);
     ref.fill.style.width=`${battery.percent??0}%`;ref.batteryData.style.setProperty('--battery-color',battery.color||'var(--disabled-text-color,#666)');
-    ref.charge.setAttribute('role','meter');ref.charge.setAttribute('aria-label',`Circuit Group ${row.group} battery charge`);ref.charge.setAttribute('aria-valuemin','0');ref.charge.setAttribute('aria-valuemax','100');
-    if(battery.percent==null){ref.charge.removeAttribute('aria-valuenow');ref.charge.setAttribute('aria-valuetext','Battery charge unavailable');}
+    ref.charge.setAttribute('role','meter');ref.charge.setAttribute('aria-label',`Circuit Group ${row.group} power storage charge`);ref.charge.setAttribute('aria-valuemin','0');ref.charge.setAttribute('aria-valuemax','100');
+    if(battery.percent==null){ref.charge.removeAttribute('aria-valuenow');ref.charge.setAttribute('aria-valuetext','Power storage charge unavailable');}
     else{ref.charge.setAttribute('aria-valuenow',String(battery.percent));ref.charge.setAttribute('aria-valuetext',`${format(battery.percent)} percent`);}
     const attention=(g.load??0)>=this.config.warning_threshold || (g.capacity>0 && g.demand!=null && g.demand/g.capacity*100>=this.config.warning_threshold);
     ref.article.classList.toggle('attention',attention);
@@ -166,5 +172,5 @@ class PowerEditor extends HTMLElement {
     select.onchange=()=>{const row=servers.get(select.value);save({device_id:row?.device,entity_prefix:row&&!row.device?row.prefix:undefined,entity:undefined});};
   }
 }
-export function registerPowerCard(){if(customElements.get('satisfactory-power-card'))return;customElements.define('satisfactory-power-card',PowerCard);customElements.define('satisfactory-power-editor',PowerEditor);(window.customCards||=[]).push({type:'satisfactory-power-card',name:'Satisfactory Power Circuits',description:'Generator counts, live power gauges, circuit breakers, and battery charge.',preview:true});}
+export function registerPowerCard(){if(customElements.get('satisfactory-power-card'))return;customElements.define('satisfactory-power-card',PowerCard);customElements.define('satisfactory-power-editor',PowerEditor);(window.customCards||=[]).push({type:'satisfactory-power-card',name:'Satisfactory Power Circuits',description:'Generator counts, live power gauges, circuit breakers, and power storage charge.',preview:true});}
 
