@@ -59,6 +59,11 @@ export function powerGauge(v) {
     load:v.circuit_load ?? (capacity > 0 && consumed != null ? consumed/capacity*100 : null),
     spare:v.spare_capacity ?? (capacity != null && consumed != null ? capacity-consumed : null)};
 }
+export function batteryLevel(value) {
+  const level = numeric(value);
+  const percent = level == null ? null : Math.max(0, Math.min(100, level));
+  return {percent, color:percent == null ? null : percent > 50 ? '#65cf87' : percent >= 20 ? '#f3a34c' : '#ed667a'};
+}
 const asset = file => {const url = new URL(file,import.meta.url);url.search = new URL(import.meta.url).search;return url.href;};
 const make = (tag, className, text) => {const el=document.createElement(tag);if(className)el.className=className;if(text!=null)el.textContent=text;return el;};
 const format = value => value == null ? '-' : value.toLocaleString(undefined,{maximumFractionDigits:1});
@@ -73,17 +78,20 @@ const css = `
   article{display:grid;grid-template-columns:64px minmax(0,1fr);gap:14px;padding:16px 0;border-top:1px solid var(--divider-color,#353535)}
   .breaker{align-self:center;min-width:0}.breaker-window{width:100%;aspect-ratio:480/558;overflow:hidden;border-radius:3px}.breaker img{display:block;width:100%;height:auto}.breaker .missing{text-align:center;font-size:20px}.content{min-width:0}
   header{font-size:12px;font-weight:600;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between}.fault{font-size:10px;color:var(--error-color,#f36c77);font-weight:400}
-  .readings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 17px}.reading{min-width:0}dt{color:var(--secondary-text-color);font-size:10px;line-height:1.4}dd{margin:3px 0 0;font-size:12px;font-variant-numeric:tabular-nums;font-weight:500;overflow-wrap:anywhere}
+  .readings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 17px}.reading{min-width:0}.reading:nth-child(2){text-align:center}.reading:last-child{text-align:right}dt{color:var(--secondary-text-color);font-size:10px;line-height:1.4}dd{margin:3px 0 0;font-size:12px;font-variant-numeric:tabular-nums;font-weight:500;overflow-wrap:anywhere}
   .reading.used dt,.reading.used dd,.reading.capacity dt,.reading.capacity dd{color:var(--key)}
   .reading dt:before{content:'';display:inline-block;width:5px;height:5px;border-radius:50%;margin-right:4px;background:var(--key)}
   .used{--key:#f3a34c}.capacity{--key:#65cf87}.demand{--key:#ed667a}
   .gauge{height:8px;position:relative;background:var(--divider-color,#393f42);border-radius:5px;isolation:isolate;margin:0 5px 20px}
   .segment{position:absolute;inset:0 auto 0 0;width:0;border-radius:5px;transition:width .7s ease;background:var(--key)}.segment.used{z-index:3;background:linear-gradient(90deg,#ce782d,#f3ac59)}.segment.capacity{z-index:2;opacity:.65}.segment.demand{z-index:1;opacity:.65}
   .marker{position:absolute;top:-4px;width:2px;height:16px;background:var(--key);transform:translateX(-50%);z-index:4;transition:left .7s ease;box-shadow:0 0 0 1px var(--ha-card-background,var(--card-background-color,#1c1c1c))}.marker:after{content:'';position:absolute;width:6px;height:6px;left:-2px;top:5px;border-radius:50%;background:var(--key)}
-  .footer{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) minmax(64px,1.1fr);gap:8px;border-top:1px solid var(--divider-color,#353535);padding-top:10px;align-items:center}.footer dl{margin:0;min-width:0}.load dd{color:#45cfbb}.battery{display:flex;gap:6px;align-items:center;min-width:0}.battery img{width:30px;height:48px;object-fit:cover}.battery-data{flex:1;min-width:0}.charge{height:3px;border-radius:3px;background:var(--divider-color,#393f42);overflow:hidden;margin-top:6px}.charge i{display:block;background:#45cfbb;height:100%;width:0;transition:width .7s ease}.battery dd{font-size:12px}
+  .circuit-status{display:flex;gap:10px;align-items:center}.load{font-size:11px;font-weight:400;color:var(--secondary-text-color);white-space:nowrap}.load output{color:#65cf87;font-weight:600;margin-left:4px}
+  .footer{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;border-top:1px solid var(--divider-color,#353535);padding-top:10px;align-items:center}.footer dl{margin:0;min-width:0}.footer>dl:nth-child(2){text-align:right}
+  .battery{grid-column:1/-1;display:flex;gap:10px;align-items:center;min-width:0}.battery img{width:32px;height:50px;object-fit:cover}.battery-data{flex:1;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px 10px;align-items:center}.battery dd{font-size:12px;margin:0;color:var(--battery-color,var(--primary-text-color))}
+  .charge{grid-column:1/-1;height:10px;border-radius:6px;background:var(--divider-color,#393f42);overflow:hidden;width:100%}.charge i{display:block;background:var(--battery-color,#65cf87);height:100%;width:0;transition:width .7s ease,background-color .3s ease}
   .missing{color:var(--disabled-text-color,#666)!important}.empty{text-align:center;font-size:12px;color:var(--secondary-text-color);margin:16px 0}.attention .gauge{outline:1px solid #e8b35355}
-  @container(max-width:470px){ha-card{padding:12px}article{grid-template-columns:52px minmax(0,1fr);gap:10px}.footer{grid-template-columns:repeat(3,minmax(0,1fr))}.battery{grid-column:1/-1;justify-content:flex-end;border-top:1px solid var(--divider-color,#353535);padding-top:7px}.battery-data{flex:0 1 90px}.battery img{height:35px;width:20px}.generator img{height:43px}.generator output{font-size:17px}}
-  @container(max-width:340px){ha-card{padding:10px}article{grid-template-columns:42px minmax(0,1fr);gap:8px}.generator span{font-size:9px}.generator img{height:35px}.generator{padding:0 2px}dd{font-size:11px}.readings{gap:5px}dt{font-size:9px}}
+  @container(max-width:470px){ha-card{padding:12px}article{grid-template-columns:52px minmax(0,1fr);gap:10px}.generator img{height:43px}.generator output{font-size:17px}}
+  @container(max-width:340px){ha-card{padding:10px}article{grid-template-columns:42px minmax(0,1fr);gap:8px}.generator span{font-size:9px}.generator img{height:35px}.generator{padding:0 2px}dd{font-size:11px}.readings{gap:5px}.load{font-size:10px}.circuit-status{gap:5px}dt{font-size:9px}}
   @media(prefers-reduced-motion:reduce){.segment,.marker,.charge i{transition:none}}
 `;
 class PowerCard extends HTMLElement {
@@ -116,12 +124,13 @@ class PowerCard extends HTMLElement {
     }
   }
   buildCircuit(row){
-    const article=make('article'),breaker=make('div','breaker'),frame=make('div','breaker-window'),img=make('img'),unknown=make('div','missing','-'),content=make('div','content'),header=make('header'),fault=make('span','fault');frame.append(img);breaker.append(frame,unknown);header.append(make('span','',`Circuit Group ${row.group}`),fault);content.append(header);article.append(breaker,content);
+    const article=make('article'),breaker=make('div','breaker'),frame=make('div','breaker-window'),img=make('img'),unknown=make('div','missing','-'),content=make('div','content'),header=make('header'),fault=make('span','fault');frame.append(img);breaker.append(frame,unknown);header.append(make('span','',`Circuit Group ${row.group}`));content.append(header);article.append(breaker,content);
     const readings=make('dl','readings'),gauge=make('div','gauge');gauge.setAttribute('role','meter');gauge.setAttribute('aria-label',`Circuit Group ${row.group} power load`);const refs={article,frame,img,unknown,fault,gauge,values:{},segments:{},markers:{}};
+    const status=make('div','circuit-status'),load=make('div','load'),loadValue=make('output');load.append(make('span','','Load'),loadValue);status.append(fault,load);header.append(status);refs.values.load=loadValue;
     for(const [key,label,cls]of [['consumed','Consumption','used'],['production','Production','capacity'],['demand','Max demand','demand']]){const pair=make('div',`reading ${cls}`),dd=make('dd');pair.append(make('dt','',label),dd);readings.append(pair);refs.values[key]=dd;const segment=make('div',`segment ${cls}`),marker=make('span',`marker ${cls}`);gauge.append(segment,marker);refs.segments[key]=segment;refs.markers[key]=marker;}
     content.append(readings,gauge);const footer=make('div','footer');
-    for(const [key,label,cls]of [['load','Load','load'],['capacity','Capacity',''],['spare','Spare capacity','']]){const dl=make('dl',cls),dd=make('dd');dl.append(make('dt','',label),dd);footer.append(dl);refs.values[key]=dd;}
-    const battery=make('div','battery'),batteryImg=make('img'),data=make('dl','battery-data'),charge=make('div','charge'),fill=make('i'),dd=make('dd');batteryImg.src=asset('./power/battery.webp');batteryImg.alt='Power Storage';charge.append(fill);data.append(make('dt','','Battery'),dd,charge);battery.append(batteryImg,data);footer.append(battery);refs.values.battery=dd;refs.charge=charge;refs.fill=fill;content.append(footer);return refs;
+    for(const [key,label,cls]of [['capacity','Capacity',''],['spare','Spare capacity','']]){const dl=make('dl',cls),dd=make('dd');dl.append(make('dt','',label),dd);footer.append(dl);refs.values[key]=dd;}
+    const battery=make('div','battery'),batteryImg=make('img'),data=make('dl','battery-data'),charge=make('div','charge'),fill=make('i'),dd=make('dd');batteryImg.src=asset('./power/battery.webp');batteryImg.alt='Power Storage';charge.append(fill);data.append(make('dt','','Battery'),dd,charge);battery.append(batteryImg,data);footer.append(battery);refs.values.battery=dd;refs.charge=charge;refs.fill=fill;refs.batteryData=data;content.append(footer);return refs;
   }
   updateCircuit(ref,row){
     const v=row.values,g=powerGauge(v),tripped=v.fuse_tripped;
@@ -130,7 +139,11 @@ class PowerCard extends HTMLElement {
     ref.fault.textContent=tripped?'Tripped':'';
     for(const key of ['consumed','production','demand']){this.setValue(ref.values[key],g[key],'MW');const percent=g[{consumed:'used',production:'produced',demand:'max'}[key]];ref.markers[key].hidden=percent==null;ref.segments[key].hidden=percent==null;ref.markers[key].style.left=`${percent??0}%`;ref.segments[key].style.width=`${percent??0}%`;ref.markers[key].title=`${{consumed:'Consumption',production:'Production',demand:'Max demand'}[key]}: ${format(g[key])} MW`;}
     this.setValue(ref.values.load,g.load,'%');this.setValue(ref.values.capacity,g.capacity,'MW');this.setValue(ref.values.spare,g.spare,'MW');this.setValue(ref.values.battery,v.battery_charge,'%');
-    ref.charge.hidden=v.battery_charge==null;ref.fill.style.width=`${Math.max(0,Math.min(100,v.battery_charge??0))}%`;
+    const battery=batteryLevel(v.battery_charge);
+    ref.fill.style.width=`${battery.percent??0}%`;ref.batteryData.style.setProperty('--battery-color',battery.color||'var(--disabled-text-color,#666)');
+    ref.charge.setAttribute('role','meter');ref.charge.setAttribute('aria-label',`Circuit Group ${row.group} battery charge`);ref.charge.setAttribute('aria-valuemin','0');ref.charge.setAttribute('aria-valuemax','100');
+    if(battery.percent==null){ref.charge.removeAttribute('aria-valuenow');ref.charge.setAttribute('aria-valuetext','Battery charge unavailable');}
+    else{ref.charge.setAttribute('aria-valuenow',String(battery.percent));ref.charge.setAttribute('aria-valuetext',`${format(battery.percent)} percent`);}
     const attention=(g.load??0)>=this.config.warning_threshold || (g.capacity>0 && g.demand!=null && g.demand/g.capacity*100>=this.config.warning_threshold);
     ref.article.classList.toggle('attention',attention);
     if(g.load==null){ref.gauge.removeAttribute('aria-valuenow');ref.gauge.setAttribute('aria-valuetext','Load unavailable');}else{ref.gauge.setAttribute('aria-valuemin','0');ref.gauge.setAttribute('aria-valuemax',String(Math.max(100,g.load)));ref.gauge.setAttribute('aria-valuenow',String(g.load));ref.gauge.setAttribute('aria-valuetext',`Load ${format(g.load)} percent. Consumption ${format(g.consumed)} MW; production ${format(g.production)} MW; maximum demand ${format(g.demand)} MW.`);}
